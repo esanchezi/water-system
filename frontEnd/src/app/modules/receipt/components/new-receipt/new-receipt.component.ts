@@ -10,6 +10,8 @@ import { UserService } from 'src/app/modules/shared/services/user.service';
 import { WaterUserAnnualPaymentService } from 'src/app/modules/shared/services/water-user-annual-payment.service';
 import { AvisoAdeudoService } from 'src/app/modules/shared/services/aviso-adeudo.service';
 import { AvisoAdeudoModel } from 'src/app/modules/shared/models/AvisoAdeudo.model';
+import { AgreementService } from 'src/app/modules/shared/services/agreement.service';
+import { WaterAgreementModel } from 'src/app/modules/shared/models/WaterAgreement.model';
 import { UserChargeService } from 'src/app/modules/shared/services/user-charge.service';
 import { WaterUserChargeModel } from 'src/app/modules/shared/models/WaterUserCharge.model';
 import Swal from 'sweetalert2';
@@ -46,6 +48,7 @@ export class NewReceiptComponent implements OnInit {
   private readonly annualPaymentService = inject(WaterUserAnnualPaymentService);
   private readonly avisoAdeudoService = inject(AvisoAdeudoService);
   private readonly userChargeService = inject(UserChargeService);
+  private readonly agreementService = inject(AgreementService);
 
   conceptos: CatalogOptionModel[] = [];
   usuariosFiltrados: any[] = [];
@@ -79,6 +82,19 @@ export class NewReceiptComponent implements OnInit {
   // opcional para ligarla explícitamente a uno de estos cargos. Si no se
   // elige ninguno, el pago se captura igual, sin afectar ningún cargo.
   cargosPendientes: WaterUserChargeModel[] = [];
+
+  // "Convenio / acuerdo" (opcional): muchas veces el acuerdo se anota
+  // informalmente al cobrar, pero no deja de ser un convenio. '' = ninguno,
+  // 'NUEVO' = crear uno con este comentario, o el id de un convenio ya
+  // existente del usuario (se agrega este recibo y el comentario a ese).
+  conveniosUsuario: WaterAgreementModel[] = [];
+  convenioAccion: string | number = '';
+  convenioComentario = '';
+  convenioFechaCompromiso = '';
+  // Al editar: convenio al que ya quedó ligado este recibo.
+  convenioLigadoId: number | null = null;
+  // Al editar: cuánto de cada cargo ya se aplicó con ESTE recibo (cargoId -> monto).
+  aplicadoEnEsteRecibo = new Map<number, number>();
 
   // Si trae valor, "Guardar" edita ese recibo (PUT) en vez de crear uno
   // nuevo; también cambia el comportamiento de cierre del diálogo (editar
@@ -131,6 +147,8 @@ export class NewReceiptComponent implements OnInit {
   // aplicado) a partir de un recibo ya guardado, para poder modificarlo.
   private cargarRecibo(receipt: any): void {
     this.editandoReciboId = receipt.aguaReciboId;
+    this.convenioLigadoId = receipt.aguaConvenioId ?? null;
+    if (this.convenioLigadoId) this.convenioAccion = this.convenioLigadoId;
 
     const primerPago = receipt.waterReceiptPayment?.[0];
     const persona = receipt.waterUser?.person;
@@ -162,9 +180,9 @@ export class NewReceiptComponent implements OnInit {
         montoAplicado: [pago.montoAplicado ?? 0, Validators.required],
         conceptoIdM: [pago.conceptoId ?? '', Validators.required],
         anio: [pago.anio ?? '', Validators.required],
-        // No se persiste en el recibo -- al editar siempre arranca vacío
-        // (ligar/desligar un cargo solo aplica al capturar un recibo nuevo).
-        cargoALiquidarId: [null]
+        // Se preselecciona al cargar los cargos del usuario (ver
+        // cargarCargosPendientes), según lo que este recibo ya liquidó.
+        cargoALiquidarId: [pago.cargoALiquidarId ?? null]
       }));
     });
   }
@@ -209,13 +227,39 @@ export class NewReceiptComponent implements OnInit {
   // "Cargo a liquidar" de cada línea de monto aplicado.
   private cargarCargosPendientes(noUsuario: any): void {
     this.cargosPendientes = [];
+    this.conveniosUsuario = [];
     if (!noUsuario) return;
+
+    this.agreementService.getByNoUser(noUsuario).subscribe({
+      next: (resp: any) => this.conveniosUsuario = resp?.data || [],
+      error: () => this.conveniosUsuario = []
+    });
 
     this.userChargeService.getChargesByUser(noUsuario).subscribe({
       next: (resp: any) => {
         if (resp.metadata?.[0]?.code !== '00') return;
         const cargos: WaterUserChargeModel[] = resp.data || [];
-        this.cargosPendientes = cargos.filter(c => (c.saldo ?? 0) > 0);
+        // Al editar, también se listan los cargos que ESTE recibo ya
+        // liquidó (aunque su saldo ya sea 0) y se preseleccionan en la
+        // línea que corresponde por monto, para ver con qué se aplicó.
+        const idRecibo = this.editandoReciboId;
+        const aplicadoAqui = (c: WaterUserChargeModel) => (c.pagos || [])
+          .filter(p => idRecibo != null && p.reciboId === idRecibo)
+          .reduce((suma, p) => suma + (p.montoAplicado ?? 0), 0);
+        this.cargosPendientes = cargos.filter(c => (c.saldo ?? 0) > 0 || aplicadoAqui(c) > 0);
+        this.aplicadoEnEsteRecibo = new Map(
+          cargos.map(c => [c.aguaUsuarioCargoId, aplicadoAqui(c)] as [number, number]).filter(([, m]) => m > 0));
+        if (idRecibo != null) {
+          const usadas = new Set<number>();
+          this.aplicadoEnEsteRecibo.forEach((monto, cargoId) => {
+            const idx = this.montoAplicadoArray.controls.findIndex((g, i) =>
+              !usadas.has(i) && !g.get('cargoALiquidarId')?.value && Number(g.get('montoAplicado')?.value) === monto);
+            if (idx >= 0) {
+              usadas.add(idx);
+              this.montoAplicadoArray.at(idx).patchValue({ cargoALiquidarId: cargoId }, { emitEvent: false });
+            }
+          });
+        }
       },
       error: (e: any) => console.error(e)
     });
@@ -269,7 +313,14 @@ export class NewReceiptComponent implements OnInit {
     return user ? `${user.noUsuario} - ${user.nombreCompleto}` : '';
   }
 
+  // Los años marcados como pagados NUNCA deben arrastrarse de un recibo a
+  // otro: es preferible no marcar un año que marcar uno pagado que no lo es.
+  private limpiarAniosMarcados(): void {
+    this.aniosPagadosArray.controls.forEach(c => c.setValue(false, { emitEvent: false }));
+  }
+
   onUsuarioSelected(user: any): void {
+    if (!this.esEdicion) this.limpiarAniosMarcados();
     this.usuarioSeleccionado = user;
     this.cargarAniosPagados(user?.noUsuario);
     // user viene del autocomplete (AguaUsuarioSearchDTO), que ya trae
@@ -473,6 +524,11 @@ export class NewReceiptComponent implements OnInit {
     this.avisosSeleccionados = new Set();
     this.ultimoRecibo = null;
     this.cargosPendientes = [];
+    this.conveniosUsuario = [];
+    this.convenioAccion = '';
+    this.convenioComentario = '';
+    this.convenioFechaCompromiso = '';
+    this.limpiarAniosMarcados();
   }
 
   onCancel(): void {
@@ -522,6 +578,10 @@ export class NewReceiptComponent implements OnInit {
       concepto: this.receiptForm.get('concepto')?.value,
       total: this.receiptForm.get('montoRecibido')?.value,
       aniosPagados: aniosPagados,
+      aguaConvenioId: typeof this.convenioAccion === 'number' ? this.convenioAccion : null,
+      crearConvenio: this.convenioAccion === 'NUEVO',
+      convenioComentario: this.convenioComentario.trim() || null,
+      convenioFechaCompromiso: this.convenioAccion === 'NUEVO' && this.convenioFechaCompromiso ? this.convenioFechaCompromiso : null,
       waterReceiptPayment: waterReceiptPayments,
       waterUser: {
         noUsuario: this.usuarioSeleccionado?.noUsuario,

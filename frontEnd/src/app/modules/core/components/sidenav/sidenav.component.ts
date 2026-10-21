@@ -78,6 +78,8 @@ export class SidenavComponent implements OnInit {
         { name: 'Actualización de padrón', route: 'avisoPadron', icon: 'assignment_ind' },
         { name: 'Responsables de pago', route: 'avisoResponsablePago', icon: 'groups' },
         { name: 'Instalación de medidor', route: 'avisoMedidor', icon: 'speed' },
+        { name: 'Lecturas de medidor', route: 'lecturaMedidor', icon: 'photo_camera' },
+        { name: 'Buscar folio de carta', route: 'buscarFolio', icon: 'search' },
       ]
     },
     {

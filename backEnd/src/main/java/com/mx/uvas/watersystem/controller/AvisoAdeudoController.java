@@ -86,6 +86,32 @@ public class AvisoAdeudoController {
         return avisoAdeudoService.cambiarFechaPresentacion(avisoAdeudoId, request);
     }
 
+    // Liga una carta con un convenio ya existente del mismo usuario.
+    @PutMapping("/{avisoAdeudoId}/convenio/{aguaConvenioId}")
+    public ResponseEntity<AvisoAdeudoRestResponse> ligarConvenio(
+            @PathVariable Integer avisoAdeudoId, @PathVariable Integer aguaConvenioId) {
+        return avisoAdeudoService.ligarConvenio(avisoAdeudoId, aguaConvenioId);
+    }
+
+    // Segundo aviso de una persona SIN usuario en el sistema (a partir de su
+    // Primer aviso ya entregado). Regresa el PDF directo.
+    @PostMapping("/{avisoAdeudoId}/segundoNoRegistrado")
+    public ResponseEntity<byte[]> segundoNoRegistrado(@PathVariable Integer avisoAdeudoId,
+                                                      @RequestBody com.mx.uvas.watersystem.dto.SegundoNoRegistradoRequestDto request) {
+        try {
+            byte[] pdf = avisoAdeudoService.generarSegundoNoRegistrado(avisoAdeudoId, request.getFechaPresentacion());
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_PDF);
+            headers.setContentDisposition(ContentDisposition.attachment().filename("segundo_aviso.pdf").build());
+            return new ResponseEntity<>(pdf, headers, HttpStatus.OK);
+        } catch (IllegalArgumentException e) {
+            return errorResponse(e.getMessage());
+        } catch (Exception e) {
+            log.error("Error al generar el Segundo aviso de persona sin usuario", e);
+            return errorResponse("Error al generar el Segundo aviso");
+        }
+    }
+
     @PutMapping("/{avisoAdeudoId}/reactivar")
     public ResponseEntity<AvisoAdeudoRestResponse> reactivar(@PathVariable Integer avisoAdeudoId) {
         return avisoAdeudoService.reactivar(avisoAdeudoId);
@@ -112,9 +138,12 @@ public class AvisoAdeudoController {
     // leer desde el frontend.
     // Reimprime una carta ya generada (mismo folio, no crea ni cancela nada).
     @GetMapping("/{avisoAdeudoId}/reimprimir")
-    public ResponseEntity<byte[]> reimprimir(@PathVariable Integer avisoAdeudoId) {
+    public ResponseEntity<byte[]> reimprimir(@PathVariable Integer avisoAdeudoId,
+                                             @RequestParam(required = false)
+                                             @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+                                             java.time.LocalDate fechaPresentacion) {
         try {
-            byte[] pdf = avisoAdeudoService.reimprimir(avisoAdeudoId);
+            byte[] pdf = avisoAdeudoService.reimprimir(avisoAdeudoId, fechaPresentacion);
             if (pdf == null) {
                 return errorResponse("El aviso no existe o está cancelado");
             }

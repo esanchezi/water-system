@@ -1,0 +1,15 @@
+.tarjeta-encabezado { margin: 16px; }
+.hint { color: rgba(0, 0, 0, 0.6); font-size: 0.9em; }
+.fila-form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.campo-usuario { min-width: 320px; }
+.campo-ancho { min-width: 260px; }
+.bloque-foto { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+.preview { height: 64px; border-radius: 4px; border: 1px solid rgba(0, 0, 0, 0.2); }
+.tabla { width: 100%; margin-top: 8px; }
+.lista { margin: 0 16px 16px; }
+.fila-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.num { text-align: right; }
+.fila-elegida { background-color: rgba(63, 81, 181, 0.08); }
+.lista-titulo { margin: 8px 16px 0; }
+.alerta { color: #b71c1c; }
+.icono-alerta { color: #e65100; vertical-align: middle; font-size: 20px; height: 20px; width: 20px; margin-left: 4px; }

@@ -50,6 +50,22 @@ public class WaterReceiptPaymentEntity implements Serializable {
     @JoinColumn(name="tipo_pago_id", nullable=true)
     private CatalogOptionsEntity catTiPag;
 
+    // Igualdad por instancia, NO por valores (el @Data de arriba la haría por
+    // valores): las líneas de un recibo viven en un HashSet, y dos líneas
+    // con los mismos datos (ej. dos de $200 del mismo concepto y año, para
+    // liquidar dos avisos distintos) se tomaban como la misma y la segunda
+    // se perdía -- el recibo quedaba con menos líneas de las capturadas y
+    // los abonos a cargos apuntaban a una línea que nunca se guardó.
+    @Override
+    public boolean equals(Object o) {
+        return this == o;
+    }
+
+    @Override
+    public int hashCode() {
+        return System.identityHashCode(this);
+    }
+
     public void addReceipt(WaterReceiptEntity receipt){
         this.waterReceipt = receipt;
     }

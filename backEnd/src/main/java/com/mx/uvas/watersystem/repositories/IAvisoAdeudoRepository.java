@@ -18,6 +18,21 @@ public interface IAvisoAdeudoRepository extends JpaRepository<AvisoAdeudoEntity,
 
     List<AvisoAdeudoEntity> findByWaterUser_AguaUsuarioIdAndEstatusOrderByFolioNotificacionDesc(Integer aguaUsuarioId, Integer estatus);
 
+    // "Activas" = no canceladas (estatus ya no marca la cancelación; los
+    // registros viejos sin estado_carta cuentan como activas).
+    @Query("SELECT a FROM AvisoAdeudoEntity a WHERE a.waterUser.aguaUsuarioId = :aguaUsuarioId "
+            + "AND a.estatus = 1 AND (a.estadoCarta IS NULL OR a.estadoCarta <> com.mx.uvas.watersystem.utils.enums.EstadoCarta.CANCELADA) "
+            + "ORDER BY a.folioNotificacion DESC")
+    List<AvisoAdeudoEntity> findNoCanceladasPorUsuario(@Param("aguaUsuarioId") Integer aguaUsuarioId);
+
+    @Query("SELECT a FROM AvisoAdeudoEntity a WHERE a.waterUser.aguaUsuarioId IN :ids "
+            + "AND a.estatus = 1 AND (a.estadoCarta IS NULL OR a.estadoCarta <> com.mx.uvas.watersystem.utils.enums.EstadoCarta.CANCELADA) "
+            + "ORDER BY a.folioNotificacion DESC")
+    List<AvisoAdeudoEntity> findNoCanceladasDeUsuarios(@Param("ids") List<Integer> ids);
+
+    // ¿Ya hay una carta ligada a este convenio formal?
+    boolean existsByAguaConvenioId(Integer aguaConvenioId);
+
     // Historial completo (activas + canceladas) de un usuario específico --
     // para el acordeón "Cartas generadas" en su ficha. Ver
     // AvisoAdeudoService.porUsuario().
@@ -46,11 +61,14 @@ public interface IAvisoAdeudoRepository extends JpaRepository<AvisoAdeudoEntity,
     // AvisoAdeudoService.pendientesDeAtencion()), no el checkbox/resultado
     // que se haya capturado en "marcarAtendida".
     @Query("SELECT a FROM AvisoAdeudoEntity a WHERE a.waterUser.aguaUsuarioId = :aguaUsuarioId "
-            + "AND a.estatus = 1 AND a.fechaEntrega IS NOT NULL "
+            + "AND a.estatus = 1 AND (a.estadoCarta IS NULL OR a.estadoCarta <> com.mx.uvas.watersystem.utils.enums.EstadoCarta.CANCELADA) AND a.fechaEntrega IS NOT NULL "
             + "AND NOT (a.tipoAviso = 'PRIMERO' AND EXISTS ("
             + "  SELECT 1 FROM AvisoAdeudoEntity b WHERE b.waterUser.aguaUsuarioId = a.waterUser.aguaUsuarioId "
-            + "  AND b.tipoAviso = 'SEGUNDO' AND b.estatus = 1 AND b.folioNotificacion > a.folioNotificacion"
+            + "  AND b.tipoAviso = 'SEGUNDO' AND b.estatus = 1 AND (b.estadoCarta IS NULL OR b.estadoCarta <> com.mx.uvas.watersystem.utils.enums.EstadoCarta.CANCELADA) AND b.folioNotificacion > a.folioNotificacion"
             + ")) "
             + "ORDER BY a.fechaEntrega DESC")
     List<AvisoAdeudoEntity> findEntregadasPorUsuario(@Param("aguaUsuarioId") Integer aguaUsuarioId);
+
+    // Búsqueda de una carta por su folio (el folio se repite entre tipos de carta).
+    List<AvisoAdeudoEntity> findByFolioNotificacion(Integer folioNotificacion);
 }

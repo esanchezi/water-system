@@ -15,6 +15,7 @@ import com.mx.uvas.watersystem.repositories.IWaterUserRepository;
 import com.mx.uvas.watersystem.response.AvisoPadronCandidatoRestResponse;
 import com.mx.uvas.watersystem.response.AvisoPadronRestResponse;
 import com.mx.uvas.watersystem.utils.Constants;
+import com.mx.uvas.watersystem.utils.enums.EstadoCarta;
 import com.mx.uvas.watersystem.utils.CurrentUserService;
 import com.mx.uvas.watersystem.utils.ResponseHandler;
 import lombok.AllArgsConstructor;
@@ -239,7 +240,7 @@ public class AvisoPadronService {
                 return ResponseEntity.badRequest().body(response);
             }
             AvisoPadronEntity aviso = avisoOpt.get();
-            aviso.setEstatus(0);
+            aviso.setEstadoCarta(EstadoCarta.CANCELADA); // estatus no se toca
             aviso.setUserIdCancela(currentUserService.getCurrentUserId());
             aviso.setDateCancela(LocalDateTime.now());
             avisoPadronRepository.save(aviso);
@@ -262,7 +263,8 @@ public class AvisoPadronService {
                 return ResponseEntity.badRequest().body(response);
             }
             AvisoPadronEntity aviso = avisoOpt.get();
-            aviso.setEstatus(1);
+            aviso.setEstadoCarta(null);
+            aviso.recalcularEstado();
             aviso.setUserIdCancela(null);
             aviso.setDateCancela(null);
             avisoPadronRepository.save(aviso);

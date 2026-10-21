@@ -66,7 +66,15 @@ export class AvisoInformativoAdeudoListComponent implements OnInit {
   cargandoHistorial = false;
   mostrarCanceladas = false;
 
+  // Buscar carta por folio dentro del historial.
+  filtroFolio: number | string | null = null;
+
   get historialVisible(): AvisoInformativoAdeudoModel[] {
+    // Con un folio escrito se busca entre TODAS (incluidas las canceladas).
+    const folio = this.filtroFolio ? String(this.filtroFolio).trim() : '';
+    if (folio) {
+      return this.historial.filter(a => String(a.folioNotificacion ?? '').includes(folio));
+    }
     return this.mostrarCanceladas ? this.historial : this.historial.filter(a => !a.cancelado);
   }
 

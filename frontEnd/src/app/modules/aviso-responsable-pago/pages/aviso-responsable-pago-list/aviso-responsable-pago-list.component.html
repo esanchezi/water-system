@@ -132,7 +132,12 @@
           <mat-panel-title>Historial de esta casa ({{ historialVisible.length }})</mat-panel-title>
         </mat-expansion-panel-header>
 
-        <mat-checkbox [(ngModel)]="mostrarCanceladas">Mostrar canceladas</mat-checkbox>
+        <mat-form-field appearance="outline" style="width: 150px;" title="Busca por folio entre las cartas (aunque estén canceladas)">
+        <mat-label>Buscar folio</mat-label>
+        <input matInput type="number" min="1" [(ngModel)]="filtroFolio" placeholder="Ej. 59">
+      </mat-form-field>
+
+      <mat-checkbox [(ngModel)]="mostrarCanceladas">Mostrar canceladas</mat-checkbox>
 
         <p class="hint" *ngIf="cargandoHistorial">Cargando historial...</p>
 

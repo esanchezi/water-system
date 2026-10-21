@@ -20,4 +20,7 @@ public interface IAvisoPadronRepository extends JpaRepository<AvisoPadronEntity,
     // Historial completo de un usuario específico -- para el acordeón
     // "Cartas generadas" en su ficha.
     List<AvisoPadronEntity> findByWaterUser_AguaUsuarioIdAndEstatusInOrderByFolioNotificacionDesc(Integer aguaUsuarioId, List<Integer> estatuses);
+
+    // Búsqueda de una carta por su folio (el folio se repite entre tipos de carta).
+    List<AvisoPadronEntity> findByFolioNotificacion(Integer folioNotificacion);
 }

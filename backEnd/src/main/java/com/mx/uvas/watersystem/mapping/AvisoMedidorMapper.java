@@ -26,7 +26,7 @@ public class AvisoMedidorMapper {
             dto.setNoUsuario(entity.getWaterUser().getNoUsuario());
         }
 
-        dto.setCancelado(entity.getEstatus() != null && entity.getEstatus() == 0);
+        dto.setCancelado(entity.estaCancelada());
         dto.setEntregado(entity.getFechaEntrega() != null);
         dto.setFechaEntrega(entity.getFechaEntrega());
         dto.setTipoEntrega(entity.getTipoEntrega());

@@ -19,6 +19,20 @@ public class WaterAgreementDto implements Serializable {
     private Double adeudo;
     private LocalDate fechaCompromisoPago;
     private String fechaCompromisoPagoStr;
+    private String origen;
+    private Integer folioAvisoOrigen;
+    private Integer cicloFolio;
+    private Integer cicloNumero;
+    // Solo al crear: carta de adeudo de la que nace este convenio (se liga y se cierra).
+    private Integer avisoAdeudoId;
+
+    // Seguimiento (solo lectura): recibos del usuario capturados después de la
+    // fecha del convenio y cómo va frente a su fecha comprometida.
+    private java.util.List<ReciboConvenioDto> recibosPosteriores;
+    private Double totalRecibosPosteriores;
+    // SIN_COMPROMISO | VIGENTE | PAGO_EN_PLAZO | PAGO_TARDIO | INCUMPLIDO
+    private String estadoSeguimiento;
+    private String detalleSeguimiento;
     private Integer estatusConvenioId;
     private CatalogOptionsDto estatusConvenio;
     private List<WaterAgreementChargeDto> cargos;

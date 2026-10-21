@@ -108,6 +108,15 @@ export interface AvisoAdeudoModel {
   // capturó -- independiente de folioReciboVinculado, pueden venir ambos
   // (ej. el convenio cubre parte y hay un recibo por el resto).
   folioConvenioVinculado?: number;
+  aguaConvenioId?: number;
+  folioAvisoOrigen?: number;
+  // true = solo se conoce el mes de presentación; el día se captura al entregar.
+  diaPresentacionPendiente?: boolean;
+  // GENERADA | ENTREGADA | PAGADA | CONDONADA | CONVENIO | ATENDIDA | SUPERADA | CANCELADA
+  estadoCarta?: string;
+  cicloFolio?: number;
+  cicloNumero?: number;
+  totalCiclos?: number;
   // Solo cuando resultadoAtencion = CONVENIO: fecha comprometida de pago.
   // Mientras no venza, se pausa el Segundo aviso de este usuario.
   fechaCompromiso?: string;
@@ -133,6 +142,8 @@ export interface AvisoAdeudoEntregaModel {
   // alerta de "pendiente de atención" del lado del backend.
   folioReciboVinculado?: number;
   fechaEntrega?: string;
+  // Día real de presentación en el Comité (la carta solo trae el mes).
+  fechaPresentacion?: string;
 }
 
 // Las 4 opciones "marcar lo que corresponda" de la carta física, en el

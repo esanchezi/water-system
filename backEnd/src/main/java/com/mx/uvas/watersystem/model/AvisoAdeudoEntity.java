@@ -3,6 +3,8 @@ package com.mx.uvas.watersystem.model;
 import jakarta.persistence.*;
 import lombok.*;
 
+import com.mx.uvas.watersystem.utils.enums.EstadoCarta;
+
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDate;
@@ -65,6 +67,19 @@ public class AvisoAdeudoEntity implements Serializable {
     // guardaba en el historial; se agrega aquí para poder mostrarla en el
     // acordeón "Cartas generadas" de la ficha de usuario.
     private LocalDate fechaPresentacion;
+    // true = solo se conoce el MES de presentación (la carta se imprime con
+    // el día en blanco y fechaPresentacion guarda el día 1 de ese mes). El
+    // día real se captura al registrar la entrega. null/false = fecha completa.
+    private Boolean diaPresentacionPendiente;
+
+    // Convenio formal (agua_convenio) en el que terminó esta carta, cuando
+    // resultadoAtencion = CONVENIO. Desde que existe, el seguimiento del
+    // pago vive en el módulo de Convenios y la carta se considera cerrada.
+    private Integer aguaConvenioId;
+
+    // Solo en el Segundo aviso de una persona SIN usuario en el sistema:
+    // folio del Primer aviso del que viene (no hay usuario con qué ligarlos).
+    private Integer folioAvisoOrigen;
 
     // Bitácora de cambios de fechaPresentacion (pedido de Ely, oct. 2026:
     // reprogramar cartas ya firmadas que no alcanzaron a entregarse). La
@@ -78,10 +93,16 @@ public class AvisoAdeudoEntity implements Serializable {
     @Column(length = 500)
     private String comentarioCambioFechaPresentacion;
 
-    // 1 = activa, 0 = cancelada (se oculta del historial por default, pero
-    // se puede seguir consultando -- ver AvisoAdeudoService.historial()).
+    // Borrado lógico del registro (1 = existe). YA NO indica cancelación:
+    // las cartas canceladas siguen con estatus = 1 y estadoCarta = CANCELADA.
     @Builder.Default
     private Integer estatus = 1;
+
+    // Estado de la carta (ver EstadoCarta). Se mantiene solo: ver
+    // recalcularEstado(), que corre antes de cada insert/update.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "estado_carta", length = 20)
+    private EstadoCarta estadoCarta;
     private Integer userIdAdd;
     private LocalDateTime dateAdd;
     private Integer userIdCancela;
@@ -144,6 +165,44 @@ public class AvisoAdeudoEntity implements Serializable {
     private LocalDate fechaCompromiso;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "usuario_id", nullable = false)
+    // Null en las cartas de personas SIN usuario en el sistema (se guardan
+    // igual, con su nombre en nombreUsuarioTitular, para no perder el folio).
+    @JoinColumn(name = "usuario_id", nullable = true)
     private WaterUserEntity waterUser;
+
+    // Cancelada: estado nuevo, o (registros viejos aún sin migrar) estatus = 0.
+    public boolean estaCancelada() {
+        return estadoCarta == EstadoCarta.CANCELADA || (estatus != null && estatus == 0);
+    }
+
+    // Deriva el estado a partir de los datos de la carta. CANCELADA y
+    // SUPERADA se asignan explícitamente (cancelar / generar el Segundo) y
+    // se respetan mientras la carta no tenga una atención registrada.
+    public void recalcularEstado() {
+        if (estaCancelada()) {
+            estadoCarta = EstadoCarta.CANCELADA;
+            return;
+        }
+        if (fechaAtencion != null) {
+            String r = resultadoAtencion == null ? "" : resultadoAtencion;
+            estadoCarta = switch (r) {
+                case "PAGADO" -> EstadoCarta.PAGADA;
+                case "CONDONADO" -> EstadoCarta.CONDONADA;
+                case "CONVENIO" -> EstadoCarta.CONVENIO;
+                default -> EstadoCarta.ATENDIDA;
+            };
+        } else if (estadoCarta == EstadoCarta.SUPERADA) {
+            return;
+        } else if (fechaEntrega != null) {
+            estadoCarta = EstadoCarta.ENTREGADA;
+        } else {
+            estadoCarta = EstadoCarta.GENERADA;
+        }
+    }
+
+    @PrePersist
+    @PreUpdate
+    void alGuardar() {
+        recalcularEstado();
+    }
 }

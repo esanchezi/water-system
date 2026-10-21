@@ -120,6 +120,7 @@
                                     <th>Concepto</th>
                                     <th>Año</th>
                                     <th>Tipo de pago</th>
+                                    <th>Cargo liquidado</th>
                                     <th class="num">Monto recibido</th>
                                     <th class="num">Monto aplicado</th>
                                 </tr>
@@ -129,8 +130,28 @@
                                     <td>{{ p.concepto }}</td>
                                     <td>{{ p.anio }}</td>
                                     <td>{{ nombreTipoPago(p.tipoPagoId) }}</td>
+                                    <td>{{ p.cargoDescripcion || '--' }}</td>
                                     <td class="num">{{ p.montoRecibido | currency }}</td>
                                     <td class="num">{{ p.montoAplicado | currency }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <p class="hint titulo-cargos">Cargos liquidados con este recibo</p>
+                        <p class="hint" *ngIf="!element.cargosAplicados?.length">Ninguno (el pago no se ligó a un cargo).</p>
+                        <table class="tabla-detalle" *ngIf="element.cargosAplicados?.length">
+                            <thead>
+                                <tr>
+                                    <th>Concepto</th>
+                                    <th>Cargo</th>
+                                    <th class="num">Monto aplicado</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr *ngFor="let c of element.cargosAplicados">
+                                    <td>{{ c.concepto }}</td>
+                                    <td>{{ c.descripcion }}</td>
+                                    <td class="num">{{ c.montoAplicado | currency }}</td>
                                 </tr>
                             </tbody>
                         </table>

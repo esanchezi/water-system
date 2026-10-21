@@ -8,6 +8,7 @@ import com.mx.uvas.watersystem.model.CatalogOptionsEntity;
 import com.mx.uvas.watersystem.model.WaterAgreementEntity;
 import com.mx.uvas.watersystem.model.WaterUserEntity;
 import com.mx.uvas.watersystem.repositories.IWaterAgreementRepository;
+import com.mx.uvas.watersystem.repositories.IWaterReceiptRepository;
 import com.mx.uvas.watersystem.response.WaterAgreementRestResponse;
 import com.mx.uvas.watersystem.services.IWaterAgreementService;
 import com.mx.uvas.watersystem.utils.Constants;
@@ -33,6 +34,8 @@ public class WaterAgreementService implements IWaterAgreementService {
     private final WaterAgreementMapper waterAgreementMapper;
     private final WaterAgreementHelper waterAgreementHelper;
     private final WaterHelper waterHelper;
+    private final AvisoAdeudoService avisoAdeudoService;
+    private final IWaterReceiptRepository waterReceiptRepository;
 
     private static final String CONVENIOS_FOUND_MESSAGE = "Convenios encontrados";
     private static final String ERROR_SEARCHING_CONVENIOS_MESSAGE = "Error al consultar convenios";
@@ -66,6 +69,9 @@ public class WaterAgreementService implements IWaterAgreementService {
             }
 
             waterAgreementRepository.save(toPersist);
+            if (request.getAvisoAdeudoId() != null) {
+                avisoAdeudoService.ligarConvenioNuevo(request.getAvisoAdeudoId(), toPersist);
+            }
 
             response.setData(List.of(waterAgreementMapper.entityToDto(toPersist)));
             response.addMetadata(Constants.OK_RESPONSE_MESSAGE, Constants.OK_RESPONSE_CODE, CONVENIO_CREATED_MESSAGE);
@@ -77,13 +83,64 @@ public class WaterAgreementService implements IWaterAgreementService {
         }
     }
 
+    // ¿Pagó después del convenio? Se listan los recibos válidos del usuario
+    // con fecha posterior a la del convenio y se compara con la fecha
+    // comprometida. No sabe si el pago cubrió TODO el adeudo (eso llega con el
+    // saldo del convenio, etapa 2) -- solo si hubo pago y si fue a tiempo.
+    private WaterAgreementDto enriquecerSeguimiento(WaterAgreementEntity convenio, WaterAgreementDto dto) {
+        java.time.LocalDate hoy = java.time.LocalDate.now();
+        java.time.LocalDate compromiso = convenio.getFechaCompromisoPago();
+        List<com.mx.uvas.watersystem.dto.ReciboConvenioDto> recibos = new java.util.ArrayList<>();
+        if (convenio.getWaterUser() != null && convenio.getFecha() != null) {
+            for (var r : waterReceiptRepository.findPosterioresDeUsuario(
+                    convenio.getWaterUser().getAguaUsuarioId(), convenio.getFecha())) {
+                boolean valido = r.getInvalido() == null
+                        && !"CANCELADO".equalsIgnoreCase(r.getConcepto() != null ? r.getConcepto().trim() : "")
+                        && r.getTotal() != null && r.getTotal() > 0;
+                if (!valido) continue;
+                var rc = new com.mx.uvas.watersystem.dto.ReciboConvenioDto();
+                rc.setNoFolio(r.getNoFolio());
+                rc.setFecha(r.getFecha());
+                rc.setTotal(r.getTotal());
+                rc.setDentroDePlazo(compromiso == null || !r.getFecha().isAfter(compromiso));
+                recibos.add(rc);
+            }
+        }
+        double total = recibos.stream().mapToDouble(rc -> rc.getTotal() != null ? rc.getTotal() : 0d).sum();
+        boolean hayEnPlazo = recibos.stream().anyMatch(rc -> Boolean.TRUE.equals(rc.getDentroDePlazo()));
+
+        String estado;
+        String detalle;
+        if (compromiso == null) {
+            estado = "SIN_COMPROMISO";
+            detalle = "Sin fecha comprometida";
+        } else if (!hoy.isAfter(compromiso)) {
+            estado = "VIGENTE";
+            detalle = "Vigente hasta " + compromiso;
+        } else if (recibos.isEmpty()) {
+            estado = "INCUMPLIDO";
+            detalle = "Venció el " + compromiso + " sin recibos posteriores";
+        } else if (hayEnPlazo) {
+            estado = "PAGO_EN_PLAZO";
+            detalle = "Hubo pago dentro del plazo -- revisar si cubrió el adeudo";
+        } else {
+            estado = "PAGO_TARDIO";
+            detalle = "Solo hay pagos después de la fecha comprometida";
+        }
+        dto.setRecibosPosteriores(recibos);
+        dto.setTotalRecibosPosteriores(total);
+        dto.setEstadoSeguimiento(estado);
+        dto.setDetalleSeguimiento(detalle);
+        return dto;
+    }
+
     private ResponseEntity<WaterAgreementRestResponse> handleFindAll(List<WaterAgreementEntity> agreements) {
         WaterAgreementRestResponse response = new WaterAgreementRestResponse();
         try {
             var dtos = agreements.isEmpty()
                     ? Collections.<WaterAgreementDto>emptyList()
                     : agreements.stream()
-                    .map(waterAgreementMapper::entityToDto)
+                    .map(a -> enriquecerSeguimiento(a, waterAgreementMapper.entityToDto(a)))
                     .toList();
 
             response.setData(dtos);

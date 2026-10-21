@@ -40,6 +40,10 @@ public class AvisoAdeudoDto implements Serializable {
     // Derivado de estatus (0 = cancelada) -- se oculta del historial por
     // default en el frontend, pero se puede consultar explícitamente.
     private Boolean cancelada;
+    // true = solo se conoce el mes de presentación; el día se captura al entregar.
+    private Boolean diaPresentacionPendiente;
+    // GENERADA | ENTREGADA | PAGADA | CONDONADA | CONVENIO | ATENDIDA | SUPERADA | CANCELADA
+    private String estadoCarta;
     // Motivo de la cancelación (opcional) -- ej. "no fue entregada, se
     // negaron a recibir" o "no fue entregada, no se encontró a nadie".
     private String comentarioCancela;
@@ -73,4 +77,15 @@ public class AvisoAdeudoDto implements Serializable {
     // Solo cuando resultadoAtencion = CONVENIO: fecha comprometida de pago.
     // Mientras no venza, se pausa el Segundo aviso para este usuario.
     private LocalDate fechaCompromiso;
+    // Convenio formal ligado (si lo hay) -- ver AvisoAdeudoEntity.aguaConvenioId.
+    private Integer aguaConvenioId;
+    // Segundo aviso de persona sin usuario: folio del Primer aviso de origen.
+    private Integer folioAvisoOrigen;
+    // Ciclo al que pertenece la carta: folio de su Primer aviso (el Segundo
+    // hereda el del Primero anterior). Se calcula, no se guarda.
+    private Integer cicloFolio;
+    // Número de ciclo DE ESTE USUARIO (1, 2, 3...) y cuántos lleva en total
+    // -- para identificar a quién cae en proceso de cobro cada tanto.
+    private Integer cicloNumero;
+    private Integer totalCiclos;
 }

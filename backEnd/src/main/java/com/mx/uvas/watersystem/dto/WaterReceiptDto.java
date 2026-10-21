@@ -20,4 +20,15 @@ public class WaterReceiptDto implements Serializable {
     private List<WaterReceiptPaymentDto> waterReceiptPayment;
     private WaterUserDto waterUser;
     private List<Integer> aniosPagados;
+    // Convenio ligado al recibo (se devuelve al consultar; al guardar puede
+    // venir uno existente al que se agrega el recibo).
+    private Integer aguaConvenioId;
+    // Solo al guardar: texto del acuerdo hecho al cobrar este recibo (queda
+    // en el comentario del convenio), si se crea uno nuevo, y su fecha
+    // comprometida opcional.
+    private String convenioComentario;
+    private Boolean crearConvenio;
+    private LocalDate convenioFechaCompromiso;
+    // Solo lectura: cargos del usuario a los que se aplicó este recibo.
+    private List<CargoAplicadoDto> cargosAplicados;
 }

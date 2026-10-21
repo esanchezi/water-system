@@ -54,8 +54,9 @@
   </div>
 
   <div class="fotos-respaldo" *ngIf="requiereFotos">
-    <h4>Fotos de respaldo</h4>
-    <p class="hint">Evidencia de que se buscó al usuario (ej. foto de la puerta/casa al momento de la visita).</p>
+    <h4>{{ data.soloVerFotos ? 'Fotos de la instalación y evidencia' : 'Fotos de respaldo' }}</h4>
+    <p class="hint" *ngIf="!data.soloVerFotos">Evidencia de que se buscó al usuario (ej. foto de la puerta/casa al momento de la visita).</p>
+    <p class="hint" *ngIf="data.soloVerFotos">Foto del medidor instalado, de la casa o de la entrega. Se pueden agregar o quitar en cualquier momento.</p>
 
     <div class="galeria-fotos">
       <div class="miniatura-foto" *ngFor="let foto of fotos">

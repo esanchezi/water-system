@@ -36,6 +36,9 @@ public class WaterReceiptEntity implements Serializable {
     // NULL = recibo válido; con valor = recibo invalidado y no debe contarse
     // en reportes de totales.
     private Integer invalido;
+    // Convenio (agua_convenio) al que se ligó este recibo -- ver el campo
+    // "Convenio / acuerdo" de la captura de recibo. Null si no aplica.
+    private Integer aguaConvenioId;
     private Integer userIdAdd;
     private LocalDateTime dateAdd;
     private Integer userIdUpdate;

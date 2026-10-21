@@ -39,6 +39,7 @@ import { RenunciaTemporalDialogComponent } from '../renuncia-temporal-dialog/ren
 import { RenunciaTemporalReconexionDialogComponent } from '../renuncia-temporal-reconexion-dialog/renuncia-temporal-reconexion-dialog.component';
 import { AvisoBombaService } from 'src/app/modules/shared/services/aviso-bomba.service';
 import { AvisoPadronService } from 'src/app/modules/shared/services/aviso-padron.service';
+import { AvisoMedidorService } from 'src/app/modules/shared/services/aviso-medidor.service';
 import { AvisoInformativoAdeudoService } from 'src/app/modules/shared/services/aviso-informativo-adeudo.service';
 import { TIPOS_ENTREGA_ADEUDO } from 'src/app/modules/shared/models/AvisoAdeudo.model';
 import Swal from 'sweetalert2';
@@ -87,6 +88,7 @@ export class DetailsUserComponent implements OnInit {
   private readonly avisoAdeudoService = inject(AvisoAdeudoService);
   private readonly avisoBombaService = inject(AvisoBombaService);
   private readonly avisoPadronService = inject(AvisoPadronService);
+  private readonly avisoMedidorService = inject(AvisoMedidorService);
   private readonly avisoInformativoAdeudoService = inject(AvisoInformativoAdeudoService);
   private readonly valorGeneralService = inject(ValorGeneralService);
   private readonly renunciaTemporalService = inject(RenunciaTemporalService);
@@ -1093,7 +1095,8 @@ export class DetailsUserComponent implements OnInit {
       adeudo: this.avisoAdeudoService.getPorUsuario(this.usuario.aguaUsuarioId),
       bomba: this.avisoBombaService.getPorUsuario(this.usuario.aguaUsuarioId),
       padron: this.avisoPadronService.getPorUsuario(this.usuario.aguaUsuarioId),
-      informativo: this.avisoInformativoAdeudoService.getPorUsuario(this.usuario.aguaUsuarioId)
+      informativo: this.avisoInformativoAdeudoService.getPorUsuario(this.usuario.aguaUsuarioId),
+      medidor: this.avisoMedidorService.getPorUsuario(this.usuario.aguaUsuarioId)
     }).subscribe({
       next: (resp: any) => {
         this.cargandoCartas = false;
@@ -1137,6 +1140,18 @@ export class DetailsUserComponent implements OnInit {
 
         (resp.bomba?.data || []).forEach((a: any) => filas.push({
           tipo: 'Aviso de uso de bomba',
+          folioNotificacion: a.folioNotificacion,
+          dateAdd: a.dateAdd,
+          adeudoTotal: undefined,
+          fechaPresentacion: undefined,
+          entregado: a.entregado,
+          fechaEntrega: a.fechaEntrega,
+          tipoEntrega: a.tipoEntrega,
+          cancelado: a.cancelado
+        }));
+
+        (resp.medidor?.data || []).forEach((a: any) => filas.push({
+          tipo: 'Aviso de instalación de medidor',
           folioNotificacion: a.folioNotificacion,
           dateAdd: a.dateAdd,
           adeudoTotal: undefined,

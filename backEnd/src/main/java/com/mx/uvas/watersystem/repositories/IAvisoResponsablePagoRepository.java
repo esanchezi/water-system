@@ -20,4 +20,7 @@ public interface IAvisoResponsablePagoRepository extends JpaRepository<AvisoResp
     // Historial de una casa en particular -- para el acordeón "Responsables
     // de pago" en la ficha de la casa (house-details).
     List<AvisoResponsablePagoEntity> findByCasa_CasaIdAndEstatusInOrderByFolioNotificacionDesc(Integer casaId, List<Integer> estatuses);
+
+    // Búsqueda de una carta por su folio (el folio se repite entre tipos de carta).
+    List<AvisoResponsablePagoEntity> findByFolioNotificacion(Integer folioNotificacion);
 }

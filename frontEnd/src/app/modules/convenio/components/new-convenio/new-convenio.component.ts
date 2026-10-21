@@ -14,6 +14,12 @@ import { UserService } from 'src/app/modules/shared/services/user.service';
 export interface NewConvenioDialogData {
   noUsuario?: number;
   nombreUsuario?: string;
+  // Cuando el convenio nace de una carta de adeudo: se liga y se cierra la carta.
+  avisoAdeudoId?: number;
+  // Valores sugeridos (editables) tomados de la carta.
+  adeudo?: number;
+  motivo?: string;
+  fechaCompromisoPago?: string;
 }
 
 @Component({
@@ -64,6 +70,12 @@ export class NewConvenioComponent implements OnInit {
       this.usuarioSeleccionado = { noUsuario: dialogData.noUsuario, nombreCompleto: dialogData.nombreUsuario };
       this.convenioForm.get('noUsuario')?.setValue(dialogData.noUsuario);
       this.loadCargosPendientes(dialogData.noUsuario);
+      this.convenioForm.patchValue({
+        fecha: new Date().toISOString().substring(0, 10),
+        adeudo: dialogData.adeudo ?? '',
+        motivo: dialogData.motivo ?? '',
+        fechaCompromisoPago: dialogData.fechaCompromisoPago ?? ''
+      });
     } else {
       this.initUsuarioAutocomplete();
     }
@@ -127,6 +139,7 @@ export class NewConvenioComponent implements OnInit {
       adeudo:               form.adeudo,
       fechaCompromisoPago:  form.fechaCompromisoPago || null,
       estatusConvenioId:    form.estatusConvenioId || null,
+      avisoAdeudoId:        this.data?.avisoAdeudoId ?? null,
       cargos
     };
 

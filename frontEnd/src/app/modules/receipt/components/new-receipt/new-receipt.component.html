@@ -147,6 +147,7 @@
                   <mat-option [value]="null">Ninguno</mat-option>
                   <mat-option *ngFor="let cargo of cargosPendientes" [value]="cargo.aguaUsuarioCargoId">
                     {{ cargo.concepto.nombre }} -- {{ cargo.descripcion }} (saldo {{ cargo.saldo | currency }})
+                    <ng-container *ngIf="aplicadoEnEsteRecibo.get(cargo.aguaUsuarioCargoId) as ap"> · aplicado con este recibo {{ ap | currency }}</ng-container>
                   </mat-option>
                 </mat-select>
                 <mat-hint>Si este pago liquida un cargo pendiente, elígelo aquí</mat-hint>
@@ -171,6 +172,38 @@
             </div>
         </div>
 
+        </mat-card-content>
+      </mat-card>
+
+      <!-- CONVENIO / ACUERDO (opcional) -->
+      <mat-card *ngIf="usuarioSeleccionado">
+        <mat-card-title>Convenio / acuerdo (opcional)</mat-card-title>
+        <mat-card-content>
+          <p class="hint">
+            Si al cobrar este recibo se hizo un acuerdo (aunque sea informal), anótalo aquí: se guarda como convenio del
+            usuario, con este comentario y ligado a este recibo.
+          </p>
+          <mat-form-field>
+            <mat-label>Convenio</mat-label>
+            <mat-select [(ngModel)]="convenioAccion" [ngModelOptions]="{standalone: true}">
+              <mat-option value="">Ninguno</mat-option>
+              <mat-option value="NUEVO">Crear convenio nuevo con este comentario</mat-option>
+              <mat-option *ngFor="let c of conveniosUsuario" [value]="c.aguaConvenioId">
+                Agregar a: {{ c.noFolio ? 'folio ' + c.noFolio : '#' + c.aguaConvenioId }} · {{ c.fechaStr }}
+                <ng-container *ngIf="c.fechaCompromisoPagoStr"> · compromiso {{ c.fechaCompromisoPagoStr }}</ng-container>
+              </mat-option>
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field *ngIf="convenioAccion === 'NUEVO'">
+            <mat-label>Fecha comprometida (opcional)</mat-label>
+            <input matInput type="date" [(ngModel)]="convenioFechaCompromiso" [ngModelOptions]="{standalone: true}">
+          </mat-form-field>
+          <mat-form-field *ngIf="convenioAccion !== ''" style="width: 100%;">
+            <mat-label>Comentario del acuerdo</mat-label>
+            <textarea matInput rows="3" [(ngModel)]="convenioComentario" [ngModelOptions]="{standalone: true}"
+                      placeholder="Ej. paga $500 hoy y el resto en 15 días; si no cumple, procede el corte"></textarea>
+          </mat-form-field>
+          <p class="hint" *ngIf="convenioLigadoId">Este recibo ya está ligado al convenio #{{ convenioLigadoId }}.</p>
         </mat-card-content>
       </mat-card>
 

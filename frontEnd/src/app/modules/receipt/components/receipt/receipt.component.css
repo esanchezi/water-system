@@ -94,3 +94,8 @@ table {
   color: rgba(0, 0, 0, 0.6);
   border-bottom: 1px solid rgba(0, 0, 0, 0.12);
 }
+
+.titulo-cargos {
+  margin: 12px 0 4px;
+  font-weight: 500;
+}

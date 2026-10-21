@@ -23,6 +23,12 @@
       <input matInput type="time" [(ngModel)]="horaEntrega">
     </mat-form-field>
 
+    <mat-form-field appearance="fill" class="w-100" *ngIf="pideDiaPresentacion">
+      <mat-label>Día en que debe presentarse en el Comité</mat-label>
+      <input matInput type="date" [(ngModel)]="fechaPresentacion" [min]="minDiaPresentacion">
+      <mat-hint>La carta se imprimió solo con el mes ({{ mesPresentacion }}): captura aquí el día que se le indicó</mat-hint>
+    </mat-form-field>
+
     <ng-container *ngIf="requiereReceptor">
       <mat-form-field appearance="fill" class="w-100">
         <mat-label>¿Quién recibió?</mat-label>

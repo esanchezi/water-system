@@ -20,4 +20,7 @@ public interface IAvisoBombaRepository extends JpaRepository<AvisoBombaEntity, I
     // Historial completo de un usuario específico -- para el acordeón
     // "Cartas generadas" en su ficha.
     List<AvisoBombaEntity> findByWaterUser_AguaUsuarioIdAndEstatusInOrderByFolioNotificacionDesc(Integer aguaUsuarioId, List<Integer> estatuses);
+
+    // Búsqueda de una carta por su folio (el folio se repite entre tipos de carta).
+    List<AvisoBombaEntity> findByFolioNotificacion(Integer folioNotificacion);
 }

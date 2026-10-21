@@ -40,6 +40,8 @@ export class AvisoAdeudoEntregaDialogComponent implements OnInit {
   // precarga con la hora actual, pero se puede ajustar a mano si se está
   // registrando después de la visita real.
   horaEntrega = new Date().toTimeString().substring(0, 5);
+  // Día real de presentación (la carta se imprimió solo con el mes).
+  fechaPresentacion = '';
   nombreReceptor = '';
   parentescoReceptor = '';
   nombreNotificador = '';
@@ -69,6 +71,22 @@ export class AvisoAdeudoEntregaDialogComponent implements OnInit {
     return this.tipoEntrega === 'ABONO';
   }
 
+  // Solo cuando la carta se imprimió únicamente con el mes y la entrega sí
+  // se concretó (se recibió): ahí se fija el día real de presentación.
+  get pideDiaPresentacion(): boolean {
+    return this.data.aviso.diaPresentacionPendiente === true
+      && (this.tipoEntrega === 'TITULAR' || this.tipoEntrega === 'OTRA_PERSONA');
+  }
+
+  get mesPresentacion(): string {
+    return (this.data.aviso.fechaPresentacion || '').substring(0, 7);
+  }
+
+  get minDiaPresentacion(): string {
+    const hoy = new Date().toISOString().substring(0, 10);
+    return this.mesPresentacion > hoy.substring(0, 7) ? this.mesPresentacion + '-01' : hoy;
+  }
+
   get requiereReceptor(): boolean {
     return this.tipoEntrega === 'OTRA_PERSONA';
   }
@@ -83,6 +101,7 @@ export class AvisoAdeudoEntregaDialogComponent implements OnInit {
     if (!this.tipoEntrega || !this.nombreNotificador.trim()) return false;
     if (this.requiereReceptor && (!this.nombreReceptor.trim() || !this.parentescoReceptor.trim())) return false;
     if (this.requiereTestigos && !this.nombreTestigo1.trim()) return false;
+    if (this.pideDiaPresentacion && !this.fechaPresentacion) return false;
     return true;
   }
 
@@ -173,6 +192,7 @@ export class AvisoAdeudoEntregaDialogComponent implements OnInit {
       nombreTestigo1: this.nombreTestigo1.trim() || undefined,
       nombreTestigo2: this.nombreTestigo2.trim() || undefined,
       comentarioEntrega: this.comentarioEntrega.trim() || undefined,
+      fechaPresentacion: this.pideDiaPresentacion ? this.fechaPresentacion : undefined,
       folioReciboVinculado: this.esAbono && this.folioReciboVinculado ? this.folioReciboVinculado : undefined,
       // OJO: se manda como fecha/hora "naive" (sin Z ni offset) a propósito
       // -- convertir con new Date(...).toISOString() la anclaba en UTC

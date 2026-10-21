@@ -68,11 +68,26 @@ export class AvisoAdeudoService {
   }
 
   // Reimprime una carta ya generada (mismo folio, no crea ni cancela nada).
-  reimprimir(avisoAdeudoId: number): Observable<HttpResponse<Blob>> {
+  // fechaPresentacion (opcional, "yyyy-MM-01"): nuevo mes si la carta aún no se entrega.
+  reimprimir(avisoAdeudoId: number, fechaPresentacion?: string): Observable<HttpResponse<Blob>> {
     return this.http.get(`${this.baseUrl}/${avisoAdeudoId}/reimprimir`, {
+      params: fechaPresentacion ? { fechaPresentacion } : {},
       observe: 'response',
       responseType: 'blob'
     });
+  }
+
+  // Segundo aviso de una persona SIN usuario en el sistema (desde su Primero).
+  segundoNoRegistrado(avisoAdeudoId: number, fechaPresentacion: string): Observable<HttpResponse<Blob>> {
+    return this.http.post(`${this.baseUrl}/${avisoAdeudoId}/segundoNoRegistrado`, { fechaPresentacion }, {
+      observe: 'response',
+      responseType: 'blob'
+    });
+  }
+
+  // Liga una carta con un convenio ya existente del mismo usuario.
+  ligarConvenio(avisoAdeudoId: number, aguaConvenioId: number): Observable<any> {
+    return this.http.put(`${this.baseUrl}/${avisoAdeudoId}/convenio/${aguaConvenioId}`, {});
   }
 
   marcarEntregada(avisoAdeudoId: number, datos: AvisoAdeudoEntregaModel): Observable<any> {
