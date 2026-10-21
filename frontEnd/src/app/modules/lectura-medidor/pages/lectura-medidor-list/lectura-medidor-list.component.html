@@ -1,0 +1,210 @@
+<mat-card class="tarjeta-encabezado">
+  <h2>Lecturas de medidor</h2>
+  <p class="hint">
+    Medidores instalados (según el Aviso de Instalación de Medidor). Elige el usuario y registra la lectura
+    con su fecha y la foto del medidor.
+  </p>
+
+  <mat-card-content>
+    <div class="fila-filtros">
+      <mat-form-field appearance="fill" class="campo-ancho">
+        <mat-label>Buscar medidor</mat-label>
+        <input matInput (keyup)="buscarMedidor($any($event.target).value)" placeholder="N° usuario, nombre, serie, domicilio...">
+      </mat-form-field>
+      <span class="hint" *ngIf="!cargandoMedidores">{{ medidoresSource.filteredData.length }} medidor(es)</span>
+      <span class="hint" *ngIf="cargandoMedidores">Cargando medidores...</span>
+    </div>
+
+    <table mat-table [dataSource]="medidoresSource" class="tabla">
+      <ng-container matColumnDef="usuario">
+        <th mat-header-cell *matHeaderCellDef>Usuario</th>
+        <td mat-cell *matCellDef="let m">{{ m.noUsuario }} - {{ m.nombreUsuario }}</td>
+      </ng-container>
+      <ng-container matColumnDef="domicilioToma">
+        <th mat-header-cell *matHeaderCellDef>Domicilio</th>
+        <td mat-cell *matCellDef="let m">{{ m.domicilioToma }}</td>
+      </ng-container>
+      <ng-container matColumnDef="noSerieMedidor">
+        <th mat-header-cell *matHeaderCellDef>Serie</th>
+        <td mat-cell *matCellDef="let m">{{ m.noSerieMedidor }}</td>
+      </ng-container>
+      <ng-container matColumnDef="lecturaInicial">
+        <th mat-header-cell *matHeaderCellDef>Lectura inicial</th>
+        <td mat-cell *matCellDef="let m">{{ m.lecturaInicial }}</td>
+      </ng-container>
+      <ng-container matColumnDef="ultima">
+        <th mat-header-cell *matHeaderCellDef>Última lectura</th>
+        <td mat-cell *matCellDef="let m">
+          <ng-container *ngIf="m.ultimaLectura; else sinLectura">
+            {{ m.ultimaLectura }} <span class="hint">({{ formatearFecha(m.fechaUltimaLectura) }})</span>
+          </ng-container>
+          <ng-template #sinLectura><span class="hint">sin lecturas</span></ng-template>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="acciones">
+        <th mat-header-cell *matHeaderCellDef>Acciones</th>
+        <td mat-cell *matCellDef="let m">
+          <button mat-stroked-button color="primary" (click)="elegirMedidor(m)">
+            <mat-icon>add_a_photo</mat-icon> Registrar lectura
+          </button>
+        </td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columnasMedidores"></tr>
+      <tr mat-row *matRowDef="let row; columns: columnasMedidores"
+          [class.fila-elegida]="medidorElegido?.aguaUsuarioId === row.aguaUsuarioId"></tr>
+    </table>
+    <p class="hint" *ngIf="!cargandoMedidores && medidoresSource.filteredData.length === 0">
+      No hay medidores. Se dan de alta con el Aviso de Instalación de Medidor.
+    </p>
+  </mat-card-content>
+</mat-card>
+
+<mat-card class="tarjeta-encabezado" *ngIf="medidorElegido || editandoId">
+  <h3 *ngIf="medidorElegido">
+    {{ editandoId ? 'Editar lectura' : 'Nueva lectura' }} -- N° {{ medidorElegido.noUsuario }} - {{ medidorElegido.nombreUsuario }}
+  </h3>
+  <h3 *ngIf="!medidorElegido && editandoId">Editar lectura #{{ editandoId }}</h3>
+  <p class="hint" *ngIf="medidorElegido">
+    {{ medidorElegido.domicilioToma }} · Serie {{ medidorElegido.noSerieMedidor || '--' }} ·
+    Lectura inicial {{ medidorElegido.lecturaInicial || '--' }}
+    <ng-container *ngIf="medidorElegido.ultimaLectura"> · Última lectura {{ medidorElegido.ultimaLectura }}
+      ({{ formatearFecha(medidorElegido.fechaUltimaLectura) }})</ng-container>
+  </p>
+  <p class="hint" *ngIf="editandoId">Si no eliges una foto nueva se conserva la actual.</p>
+
+  <mat-card-content>
+    <div class="fila-form">
+      <mat-form-field appearance="fill">
+        <mat-label>Fecha de la lectura</mat-label>
+        <input matInput type="date" [(ngModel)]="fechaLectura" required>
+      </mat-form-field>
+      <mat-form-field appearance="fill">
+        <mat-label>Lectura (todos los dígitos)</mat-label>
+        <input matInput inputmode="numeric" maxlength="8" [(ngModel)]="lectura" placeholder="Ej. 00010201" required>
+      </mat-form-field>
+      <mat-form-field appearance="fill" class="campo-ancho">
+        <mat-label>Observaciones (opcional)</mat-label>
+        <input matInput [(ngModel)]="observaciones" maxlength="500">
+      </mat-form-field>
+    </div>
+
+    <p class="hint">
+      Captura todos los dígitos que marca el medidor (negros + rojos, sin la manecilla); el sistema los separa.
+      <b *ngIf="lecturaM3 !== null">Lectura: {{ lecturaM3 | number:'1.0-3' }} m³ (≈ {{ (lecturaM3) * 1000 | number:'1.0-0' }} L)</b>
+      <span *ngIf="consumoPrevio !== null"> · Contra la anterior: <b>{{ consumoPrevio | number:'1.0-3' }} m³</b> (≈ {{ (consumoPrevio) * 1000 | number:'1.0-0' }} L)</span>
+      <span *ngIf="consumoInicial !== null"> · Desde la instalación: <b>{{ consumoInicial | number:'1.0-3' }} m³</b> (≈ {{ (consumoInicial) * 1000 | number:'1.0-0' }} L)</span>
+    </p>
+    <p class="hint alerta" *ngIf="lecturaInvalida">{{ lecturaInvalida }}</p>
+
+    <div class="bloque-foto">
+      <input #inputFoto type="file" accept="image/*" capture="environment" hidden (change)="onFotoElegida($event)">
+      <button mat-stroked-button type="button" (click)="inputFoto.click()">
+        <mat-icon>photo_camera</mat-icon> {{ foto ? 'Cambiar foto' : 'Agregar foto del medidor' }}
+      </button>
+      <img *ngIf="fotoPreview" [src]="fotoPreview" class="preview" alt="Vista previa">
+      <span class="hint" *ngIf="foto">{{ foto.name }}</span>
+    </div>
+
+    <button mat-raised-button color="primary" (click)="guardar()" [disabled]="guardando || !formularioValido">
+      <mat-icon>save</mat-icon> {{ guardando ? 'Guardando...' : (editandoId ? 'Guardar cambios' : 'Registrar lectura') }}
+    </button>
+    <button mat-button (click)="cancelarEdicion()">Cancelar</button>
+  </mat-card-content>
+</mat-card>
+
+<h3 class="lista-titulo">Lecturas registradas</h3>
+<mat-card class="lista">
+  <mat-card-content>
+    <div class="fila-filtros">
+      <mat-form-field appearance="fill">
+        <mat-label>Buscar</mat-label>
+        <input matInput (keyup)="buscar($any($event.target).value)" placeholder="N° usuario, nombre, lectura...">
+      </mat-form-field>
+      <mat-form-field appearance="fill">
+        <mat-label>Desde</mat-label>
+        <input matInput type="date" [(ngModel)]="desde" (change)="cargar()">
+      </mat-form-field>
+      <mat-form-field appearance="fill">
+        <mat-label>Hasta</mat-label>
+        <input matInput type="date" [(ngModel)]="hasta" (change)="cargar()">
+      </mat-form-field>
+      <button mat-stroked-button (click)="verTodo()">Ver todo</button>
+    </div>
+
+    <p class="hint" *ngIf="cargando">Cargando lecturas...</p>
+    <p class="hint" *ngIf="!cargando">{{ dataSource.filteredData.length }} lectura(s)</p>
+
+    <table mat-table [dataSource]="dataSource" class="tabla">
+      <ng-container matColumnDef="fechaLectura">
+        <th mat-header-cell *matHeaderCellDef>Fecha</th>
+        <td mat-cell *matCellDef="let l">{{ formatearFecha(l.fechaLectura) }}</td>
+      </ng-container>
+      <ng-container matColumnDef="usuario">
+        <th mat-header-cell *matHeaderCellDef>Usuario</th>
+        <td mat-cell *matCellDef="let l">{{ l.noUsuario }} - {{ l.nombreUsuario }}</td>
+      </ng-container>
+      <ng-container matColumnDef="domicilioToma">
+        <th mat-header-cell *matHeaderCellDef>Domicilio</th>
+        <td mat-cell *matCellDef="let l">{{ l.domicilioToma }}</td>
+      </ng-container>
+      <ng-container matColumnDef="lectura">
+        <th mat-header-cell *matHeaderCellDef>Lectura</th>
+        <td mat-cell *matCellDef="let l">{{ l.lectura }}
+          <span class="hint" *ngIf="l.lecturaM3 != null">({{ l.lecturaM3 | number:'1.0-3' }} m³ ≈ {{ l.lecturaM3 * 1000 | number:'1.0-0' }} L)</span></td>
+      </ng-container>
+      <ng-container matColumnDef="noSerieMedidor">
+        <th mat-header-cell *matHeaderCellDef>Serie</th>
+        <td mat-cell *matCellDef="let l">{{ l.noSerieMedidor }}</td>
+      </ng-container>
+      <ng-container matColumnDef="consumo">
+        <th mat-header-cell *matHeaderCellDef>Consumo vs. anterior</th>
+        <td mat-cell *matCellDef="let l">
+          <ng-container *ngIf="l.consumoM3 != null; else sinBase">
+            <b>{{ l.consumoM3 | number:'1.0-3' }} m³</b><span class="hint"> (≈ {{ (l.consumoM3) * 1000 | number:'1.0-0' }} L)</span>
+            <span class="hint"> en {{ l.diasDesdeAnterior }} día(s)</span>
+            <span class="hint" *ngIf="l.consumoDiarioM3 != null"> · {{ l.consumoDiarioM3 | number:'1.0-3' }} m³/día</span>
+            <mat-icon class="icono-alerta" *ngIf="l.alerta" [title]="l.alerta">warning</mat-icon>
+          </ng-container>
+          <ng-template #sinBase><span class="hint">sin lectura anterior</span></ng-template>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="consumoInicial">
+        <th mat-header-cell *matHeaderCellDef>Desde instalación</th>
+        <td mat-cell *matCellDef="let l">
+          <ng-container *ngIf="l.consumoDesdeInicialM3 != null; else sinInicial">
+            <b>{{ l.consumoDesdeInicialM3 | number:'1.0-3' }} m³</b><span class="hint"> (≈ {{ (l.consumoDesdeInicialM3) * 1000 | number:'1.0-0' }} L)</span>
+          </ng-container>
+          <ng-template #sinInicial><span class="hint">--</span></ng-template>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="observaciones">
+        <th mat-header-cell *matHeaderCellDef>Observaciones</th>
+        <td mat-cell *matCellDef="let l">{{ l.observaciones }}</td>
+      </ng-container>
+      <ng-container matColumnDef="acciones">
+        <th mat-header-cell *matHeaderCellDef>Acciones</th>
+        <td mat-cell *matCellDef="let l">
+          <button mat-icon-button color="primary" *ngIf="l.tieneFoto" title="Ver foto" (click)="verFoto(l)">
+            <mat-icon>image</mat-icon>
+          </button>
+          <button mat-icon-button [color]="l.tieneFoto ? undefined : 'accent'"
+                  [title]="l.tieneFoto ? 'Reemplazar foto' : 'Agregar foto'" (click)="pedirFoto(l, inputFotoFila)">
+            <mat-icon>add_a_photo</mat-icon>
+          </button>
+          <button mat-icon-button color="accent" title="Editar" (click)="editar(l)">
+            <mat-icon>edit</mat-icon>
+          </button>
+          <button mat-icon-button color="warn" title="Eliminar" (click)="eliminar(l)">
+            <mat-icon>delete</mat-icon>
+          </button>
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columnas"></tr>
+      <tr mat-row *matRowDef="let row; columns: columnas"></tr>
+    </table>
+    <input #inputFotoFila type="file" accept="image/*" hidden (change)="fotoDeFilaElegida($event)">
+    <p class="hint" *ngIf="!cargando && dataSource.filteredData.length === 0">No hay lecturas en este rango.</p>
+    <mat-paginator [pageSizeOptions]="[10,25,50,100]" [pageSize]="25" showFirstLastButtons></mat-paginator>
+  </mat-card-content>
+</mat-card>

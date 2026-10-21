@@ -1,0 +1,5 @@
+.tarjeta { margin: 16px; }
+.hint { color: rgba(0, 0, 0, 0.6); font-size: 0.9em; }
+.fila { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.tabla { width: 100%; margin-top: 12px; }
+.cancelada { color: #b71c1c; }

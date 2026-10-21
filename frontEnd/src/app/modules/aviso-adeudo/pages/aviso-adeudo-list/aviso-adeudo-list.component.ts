@@ -9,6 +9,9 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { debounceTime, distinctUntilChanged, forkJoin, Observable, of, switchMap } from 'rxjs';
 import Swal from 'sweetalert2';
+import { AgreementService } from '../../../shared/services/agreement.service';
+import { WaterAgreementModel } from '../../../shared/models/WaterAgreement.model';
+import { NewConvenioComponent } from '../../../convenio/components/new-convenio/new-convenio.component';
 import { AvisoAdeudoService } from '../../../shared/services/aviso-adeudo.service';
 import { CatalogService } from '../../../shared/services/catalog.service';
 import { UserService } from '../../../shared/services/user.service';
@@ -68,6 +71,7 @@ function esEstatusValidarUsuario(nombre: string | null | undefined): boolean {
 export class AvisoAdeudoListComponent implements OnInit {
 
   private readonly avisoAdeudoService = inject(AvisoAdeudoService);
+  private readonly agreementService = inject(AgreementService);
   private readonly catalogService = inject(CatalogService);
   private readonly userService = inject(UserService);
   private readonly snackBar = inject(MatSnackBar);
@@ -102,7 +106,38 @@ export class AvisoAdeudoListComponent implements OnInit {
   // ___ de ___ de 20__" de la carta. Antes solo se pedía el día (1-31) y se
   // asumía el mes/año actual, lo cual salía mal si se generaba a fin de mes
   // para una cita el mes siguiente.
-  fechaPresentacion: string | null = null;
+  fechaPresentacion: string | null = null; // ahora solo el MES: "yyyy-MM" (el día se captura al entregar)
+
+  get mesActualStr(): string { return this.hoyStr.substring(0, 7); }
+
+  // Meses para elegir (el selector nativo de mes sale en el idioma del
+  // navegador, no en español): el mes actual y los 11 siguientes, más el
+  // valor ya guardado si no está en la lista.
+  opcionesMes(incluir?: string): { valor: string; etiqueta: string }[] {
+    const [a, m] = this.mesActualStr.split('-').map(Number);
+    const lista: { valor: string; etiqueta: string }[] = [];
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(a, m - 1 + i, 1);
+      lista.push(this.opcionMes(d.getFullYear(), d.getMonth() + 1));
+    }
+    if (incluir && !lista.some(o => o.valor === incluir)) {
+      const [ai, mi] = incluir.split('-').map(Number);
+      lista.unshift(this.opcionMes(ai, mi));
+    }
+    return lista;
+  }
+
+  private opcionMes(anio: number, mes: number): { valor: string; etiqueta: string } {
+    const nombres = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    return { valor: `${anio}-${String(mes).padStart(2, '0')}`, etiqueta: `${nombres[mes - 1]} de ${anio}` };
+  }
+
+  // Para los diálogos de SweetAlert (input 'select').
+  inputOptionsMes(incluir?: string): { [valor: string]: string } {
+    const o: { [valor: string]: string } = {};
+    this.opcionesMes(incluir).forEach(x => o[x.valor] = x.etiqueta);
+    return o;
+  }
 
   // Fecha de hoy en formato "yyyy-MM-dd" (naive, sin hora) -- se usa como
   // mínimo permitido en los selectores de fecha de presentación, para no
@@ -194,6 +229,8 @@ export class AvisoAdeudoListComponent implements OnInit {
   // "atendidas" -- siguen necesitando seguimiento hasta que se cumpla o se
   // incumpla el convenio.
   mostrarCerradas = false;
+  // Solo usuarios con 2+ ciclos de cobro (reincidentes).
+  soloReincidentes = false;
   tiposEntrega = TIPOS_ENTREGA_ADEUDO;
 
   // Filtros del historial por estatus -- pedido de Ely: con muchas cartas
@@ -252,17 +289,30 @@ export class AvisoAdeudoListComponent implements OnInit {
   // explícito de Ely).
   esCerrado(aviso: AvisoAdeudoModel): boolean {
     if (this.tieneSegundoPosterior(aviso)) return true;
-    return !!aviso.atendido && aviso.resultadoAtencion !== 'CONVENIO';
+    // Un convenio con convenio formal ligado ya se sigue desde el módulo de
+    // Convenios, así que la carta se cierra; sin esa liga sigue visible.
+    return !!aviso.atendido && (aviso.resultadoAtencion !== 'CONVENIO' || !!aviso.aguaConvenioId);
   }
 
+  // Buscar carta por folio dentro del historial.
+  filtroFolio: number | string | null = null;
+
   get historialVisible(): AvisoAdeudoModel[] {
+    // Con un folio escrito se busca entre TODAS (canceladas y cerradas incluidas).
+    const folio = this.filtroFolio ? String(this.filtroFolio).trim() : '';
+    if (folio) {
+      return this.historial.filter(a => String(a.folioNotificacion ?? '').includes(folio));
+    }
     let lista = this.mostrarCanceladas ? this.historial : this.historial.filter(a => !a.cancelada);
     // La regla de "ocultar cerradas" solo aplica cuando no se está
     // filtrando explícitamente por un estatus de atención puntual -- si Ely
     // elige "Pagado" a propósito en el filtro de abajo, debe verlos aunque
     // el toggle "Mostrar cerradas" siga apagado.
-    if (!this.mostrarCerradas && !this.filtroAtencion) {
+    if (!this.mostrarCerradas && !this.filtroAtencion && !this.soloReincidentes) {
       lista = lista.filter(a => !this.esCerrado(a));
+    }
+    if (this.soloReincidentes) {
+      lista = lista.filter(a => (a.totalCiclos ?? 0) > 1);
     }
     if (this.filtroEntrega) {
       lista = lista.filter(a => this.estadoEntrega(a) === this.filtroEntrega);
@@ -293,8 +343,32 @@ export class AvisoAdeudoListComponent implements OnInit {
     window.open(this.router.serializeUrl(urlTree), '_blank');
   }
 
+  // Si solo se conoce el mes (día por definir), la carta vence hasta el
+  // último día de ese mes.
+  fechaLimitePresentacion(aviso: AvisoAdeudoModel): string {
+    const f = (aviso.fechaPresentacion || '').substring(0, 10);
+    if (!f || !aviso.diaPresentacionPendiente) return f;
+    const [anio, mes] = f.split('-').map(Number);
+    const ultimo = new Date(anio, mes, 0).getDate();
+    return `${f.substring(0, 8)}${String(ultimo).padStart(2, '0')}`;
+  }
+
+  // "octubre de 2026 (día por definir)" mientras no se capture el día.
+  textoFechaPresentacion(aviso: AvisoAdeudoModel): string {
+    if (!aviso.fechaPresentacion) return '--';
+    if (!aviso.diaPresentacionPendiente) return this.formatearFechaNaive(aviso.fechaPresentacion);
+    const [anio, mes] = aviso.fechaPresentacion.substring(0, 10).split('-').map(Number);
+    const nombre = new Date(anio, mes - 1, 1).toLocaleDateString('es-MX', { month: 'long' });
+    return `${nombre} de ${anio} (día por definir)`;
+  }
+
   tieneSegundoPosterior(aviso: AvisoAdeudoModel): boolean {
-    if (aviso.tipoAviso !== 'PRIMERO' || !aviso.aguaUsuarioId) return false;
+    if (aviso.tipoAviso !== 'PRIMERO') return false;
+    // Persona sin usuario: el Segundo queda ligado por folioAvisoOrigen.
+    if (!aviso.aguaUsuarioId) {
+      return this.historial.some(a => a.tipoAviso === 'SEGUNDO'
+        && a.folioAvisoOrigen === aviso.folioNotificacion && !a.cancelada);
+    }
     return this.historial.some(a =>
       a.tipoAviso === 'SEGUNDO'
       && a.aguaUsuarioId === aviso.aguaUsuarioId
@@ -307,7 +381,7 @@ export class AvisoAdeudoListComponent implements OnInit {
   // Cobro/Atención -- un Primer aviso ya entregado, sin marcar como
   // atendido, y que no haya quedado superado por un Segundo posterior.
   puedeGenerarSegundo(aviso: AvisoAdeudoModel): boolean {
-    return !aviso.cancelada && aviso.tipoAviso === 'PRIMERO' && !!aviso.entregado
+    return !aviso.cancelada && !!aviso.aguaUsuarioId && aviso.tipoAviso === 'PRIMERO' && !!aviso.entregado
       && !aviso.atendido && !this.tieneSegundoPosterior(aviso);
   }
 
@@ -323,7 +397,7 @@ export class AvisoAdeudoListComponent implements OnInit {
       && !!aviso.entregado
       && !aviso.atendido
       && !!aviso.fechaPresentacion
-      && aviso.fechaPresentacion.substring(0, 10) < this.hoyStr;
+      && this.fechaLimitePresentacion(aviso) < this.hoyStr;
   }
 
   // Un PRIMER aviso ya venció (pasó su fecha de presentación) sin atenderse
@@ -332,12 +406,13 @@ export class AvisoAdeudoListComponent implements OnInit {
   // Segundo aviso vencido, ver procedeCorte()).
   procedeSegundoAviso(aviso: AvisoAdeudoModel): boolean {
     return aviso.tipoAviso === 'PRIMERO'
+      && !!aviso.aguaUsuarioId
       && !aviso.cancelada
       && !!aviso.entregado
       && !aviso.atendido
       && !this.tieneSegundoPosterior(aviso)
       && !!aviso.fechaPresentacion
-      && aviso.fechaPresentacion.substring(0, 10) < this.hoyStr;
+      && this.fechaLimitePresentacion(aviso) < this.hoyStr;
   }
 
   toggleSeleccionSegundo(avisoAdeudoId: number): void {
@@ -627,15 +702,110 @@ export class AvisoAdeudoListComponent implements OnInit {
   // Reimprime la carta con el MISMO folio (no genera uno nuevo ni cancela),
   // con la fecha de presentación vigente.
   reimprimirAviso(aviso: AvisoAdeudoModel): void {
-    this.avisoAdeudoService.reimprimir(aviso.avisoAdeudoId).subscribe({
+    // Si todavía no se entrega, se reimprime porque algo cambió: se ofrece
+    // ajustar el mes de presentación (el día se captura al entregar).
+    if (!aviso.entregado && aviso.diaPresentacionPendiente) {
+      Swal.fire({
+        title: `Reimprimir folio ${aviso.folioNotificacion}`,
+        html: 'La carta aún no se entrega. Confirma o cambia el mes de presentación:',
+        input: 'select',
+        inputOptions: this.inputOptionsMes((aviso.fechaPresentacion || '').substring(0, 7) || undefined),
+        inputValue: (aviso.fechaPresentacion || '').substring(0, 7) || this.mesActualStr,
+        showCancelButton: true,
+        confirmButtonText: 'Reimprimir',
+        cancelButtonText: 'Cancelar',
+        inputValidator: (value) => {
+          if (!value) return 'Indica el mes';
+          if (value < this.mesActualStr) return 'El mes no puede ser anterior al actual';
+          return undefined;
+        }
+      }).then(r => {
+        if (r.isConfirmed && r.value) this.descargarReimpresion(aviso, r.value + '-01');
+      });
+      return;
+    }
+    this.descargarReimpresion(aviso);
+  }
+
+  private descargarReimpresion(aviso: AvisoAdeudoModel, fechaPresentacion?: string): void {
+    this.avisoAdeudoService.reimprimir(aviso.avisoAdeudoId, fechaPresentacion).subscribe({
       next: (resp) => {
         if (resp.body) {
           this.descargarBlob(resp.body, `aviso_folio_${aviso.folioNotificacion}.pdf`);
         }
+        this.cargarHistorial();
       },
       error: (e) => {
         console.error(e);
         this.openSnackBar(e.headers?.get('X-Error-Message') || 'No se pudo reimprimir la carta', 'Error');
+      }
+    });
+  }
+
+  // Convenio de una carta: se crea uno NUEVO capturando lo acordado (adeudo,
+  // fecha comprometida, condonaciones...), o se liga uno que el usuario ya
+  // tenga. Al quedar ligado, la carta se cierra y el seguimiento se hace
+  // desde Convenios.
+  convenioDeCarta(aviso: AvisoAdeudoModel): void {
+    if (!aviso.noUsuario) return;
+    this.agreementService.getByNoUser(aviso.noUsuario).subscribe({
+      next: (resp: any) => {
+        const convenios: WaterAgreementModel[] = resp?.data || [];
+        const opciones: { [k: string]: string } = { nuevo: 'Crear convenio nuevo' };
+        convenios.forEach(c => {
+          const folio = c.noFolio ? `folio ${c.noFolio}` : `#${c.aguaConvenioId}`;
+          opciones['c' + c.aguaConvenioId] =
+            `Ligar convenio existente: ${folio} · ${c.fechaStr} · adeudo ${c.adeudo ?? ''}` +
+            (c.fechaCompromisoPagoStr ? ` · compromiso ${c.fechaCompromisoPagoStr}` : '');
+        });
+        Swal.fire({
+          title: `Convenio -- folio ${aviso.folioNotificacion}`,
+          html: `<p style="font-size:0.9em">${aviso.noUsuario} - ${aviso.nombreUsuarioTitular}</p>`,
+          input: 'select',
+          inputOptions: opciones,
+          inputValue: 'nuevo',
+          showCancelButton: true,
+          confirmButtonText: 'Continuar',
+          cancelButtonText: 'Cancelar'
+        }).then(r => {
+          if (!r.isConfirmed || !r.value) return;
+          if (r.value === 'nuevo') {
+            this.abrirConvenioNuevo(aviso);
+          } else {
+            const convenioId = Number(String(r.value).substring(1));
+            this.avisoAdeudoService.ligarConvenio(aviso.avisoAdeudoId, convenioId).subscribe({
+              next: () => {
+                this.openSnackBar('Carta ligada al convenio', 'Éxito');
+                this.cargarHistorial();
+              },
+              error: (e: any) => this.openSnackBar(e?.error?.metadata?.message || 'No se pudo ligar el convenio', 'Error')
+            });
+          }
+        });
+      },
+      error: () => this.openSnackBar('No se pudieron consultar los convenios del usuario', 'Error')
+    });
+  }
+
+  private abrirConvenioNuevo(aviso: AvisoAdeudoModel): void {
+    const tipo = aviso.tipoAviso === 'SEGUNDO' ? 'Segundo aviso' : 'Primer aviso';
+    const dialogRef = this.dialog.open(NewConvenioComponent, {
+      width: '900px',
+      data: {
+        noUsuario: aviso.noUsuario,
+        nombreUsuario: aviso.nombreUsuarioTitular,
+        avisoAdeudoId: aviso.avisoAdeudoId,
+        adeudo: aviso.adeudoTotal,
+        motivo: `Convenio de pago -- ${tipo} de adeudo, folio ${aviso.folioNotificacion}`,
+        fechaCompromisoPago: aviso.fechaCompromiso?.substring(0, 10)
+      }
+    });
+    dialogRef.afterClosed().subscribe((result: any) => {
+      if (result === 1) {
+        this.openSnackBar('Convenio registrado y carta cerrada', 'Éxito');
+        this.cargarHistorial();
+      } else if (result === 2) {
+        this.openSnackBar('No se pudo registrar el convenio', 'Error');
       }
     });
   }
@@ -866,12 +1036,12 @@ export class AvisoAdeudoListComponent implements OnInit {
     }
 
     if (!this.fechaPresentacion) {
-      this.openSnackBar('Indica la fecha en que debe presentarse a pagar antes de generar', 'Atención');
+      this.openSnackBar('Indica el mes en que debe presentarse a pagar antes de generar', 'Atención');
       return;
     }
 
-    if (this.fechaPresentacion < this.hoyStr) {
-      this.openSnackBar('La fecha de presentación no puede ser anterior a hoy', 'Atención');
+    if (this.fechaPresentacion < this.mesActualStr) {
+      this.openSnackBar('El mes de presentación no puede ser anterior al mes actual', 'Atención');
       return;
     }
 
@@ -922,7 +1092,7 @@ export class AvisoAdeudoListComponent implements OnInit {
     this.generando = true;
     const ids = this.selection.selected.map(r => r.aguaUsuarioId);
 
-    this.avisoAdeudoService.generar(ids, this.tipoAviso, this.fechaPresentacion!, this.noRegistrados, this.usuariosManuales).subscribe({
+    this.avisoAdeudoService.generar(ids, this.tipoAviso, this.fechaPresentacion! + '-01', this.noRegistrados, this.usuariosManuales).subscribe({
       next: (resp) => {
         this.generando = false;
         const blob = resp.body;
@@ -962,9 +1132,42 @@ export class AvisoAdeudoListComponent implements OnInit {
   // Nunca se confía en lo que diga esta fila del historial (puede ser
   // vieja): siempre se vuelve a calcular su estado actual en el backend
   // antes de generar nada.
+  // Persona sin usuario en el sistema: no hay adeudo que recalcular (cuotas
+  // fijas), solo se pide la fecha y se genera el Segundo con multa de 2
+  // avisos y mantenimiento 2024-2025.
+  private generarSegundoNoRegistrado(aviso: AvisoAdeudoModel): void {
+    Swal.fire({
+      title: `Segundo aviso para ${aviso.nombreUsuarioTitular}`,
+      html: 'Persona sin usuario en el sistema. Indica el mes en que debe presentarse en el Comité (el día se captura al entregar):',
+      input: 'select',
+      inputOptions: this.inputOptionsMes(this.fechaPresentacion || undefined),
+      inputValue: this.fechaPresentacion || this.mesActualStr,
+      showCancelButton: true,
+      confirmButtonText: 'Generar',
+      cancelButtonText: 'Cancelar',
+      inputValidator: (value) => {
+        if (!value) return 'Indica el mes';
+        if (value < this.mesActualStr) return 'El mes no puede ser anterior al actual';
+        return null;
+      }
+    }).then(r => {
+      if (!r.isConfirmed) return;
+      this.avisoAdeudoService.segundoNoRegistrado(aviso.avisoAdeudoId, r.value + '-01').subscribe({
+        next: (resp) => {
+          if (resp.body) this.descargarBlob(resp.body, 'segundo_aviso.pdf');
+          this.cargarHistorial();
+        },
+        error: (e) => {
+          console.error(e);
+          this.openSnackBar(e.headers?.get('X-Error-Message') || 'No se pudo generar el Segundo aviso', 'Error');
+        }
+      });
+    });
+  }
+
   generarSegundoDesdeAviso(aviso: AvisoAdeudoModel): void {
     if (!aviso.aguaUsuarioId) {
-      this.openSnackBar('Este aviso no tiene un usuario vinculado (revisa si se generó antes de recompilar el backend) -- no se puede generar el Segundo desde aquí', 'Atención');
+      this.generarSegundoNoRegistrado(aviso);
       return;
     }
 
@@ -1001,23 +1204,23 @@ export class AvisoAdeudoListComponent implements OnInit {
   private pedirFechaYGenerarSegundo(candidato: AdeudoLuzUsuarioModel): void {
     Swal.fire({
       title: `¿Generar Segundo aviso para ${candidato.noUsuario} - ${candidato.nombreCompleto}?`,
-      html: 'Indica la fecha en la que debe presentarse en el Comité:',
-      input: 'date',
-      inputValue: this.fechaPresentacion || '',
-      inputAttributes: { min: this.hoyStr },
+      html: 'Indica el mes en que debe presentarse en el Comité (el día se captura al entregar):',
+      input: 'select',
+      inputOptions: this.inputOptionsMes(this.fechaPresentacion || undefined),
+      inputValue: this.fechaPresentacion || this.mesActualStr,
       showCancelButton: true,
       confirmButtonText: 'Generar',
       cancelButtonText: 'Cancelar',
       inputValidator: (value) => {
-        if (!value) return 'Indica una fecha';
-        if (value < this.hoyStr) return 'La fecha no puede ser anterior a hoy';
+        if (!value) return 'Indica el mes';
+        if (value < this.mesActualStr) return 'El mes no puede ser anterior al actual';
         return undefined;
       }
     }).then(result => {
       if (!result.isConfirmed || !result.value) return;
 
       this.generando = true;
-      this.avisoAdeudoService.generar([candidato.aguaUsuarioId], 'SEGUNDO', result.value, []).subscribe({
+      this.avisoAdeudoService.generar([candidato.aguaUsuarioId], 'SEGUNDO', result.value + '-01', []).subscribe({
         next: (resp) => {
           this.generando = false;
           const blob = resp.body;
@@ -1099,17 +1302,17 @@ export class AvisoAdeudoListComponent implements OnInit {
     const listaNombres = candidatos.map(c => `${c.noUsuario} - ${c.nombreCompleto}`).join(', ');
     Swal.fire({
       title: `¿Generar Segundo aviso para ${candidatos.length} usuario(s)?`,
-      html: `${listaNombres}<br><br>Indica la fecha en la que deben presentarse en el Comité:`
+      html: `${listaNombres}<br><br>Indica el mes en que deben presentarse en el Comité (el día se captura al entregar):`
         + (omitidos.length ? `<br><br><strong style="color:#c62828">Se omiten:</strong> ${omitidos.join(', ')}` : ''),
-      input: 'date',
-      inputValue: this.fechaPresentacion || '',
-      inputAttributes: { min: this.hoyStr },
+      input: 'select',
+      inputOptions: this.inputOptionsMes(this.fechaPresentacion || undefined),
+      inputValue: this.fechaPresentacion || this.mesActualStr,
       showCancelButton: true,
       confirmButtonText: 'Generar',
       cancelButtonText: 'Cancelar',
       inputValidator: (value) => {
-        if (!value) return 'Indica una fecha';
-        if (value < this.hoyStr) return 'La fecha no puede ser anterior a hoy';
+        if (!value) return 'Indica el mes';
+        if (value < this.mesActualStr) return 'El mes no puede ser anterior al actual';
         return undefined;
       }
     }).then(result => {
@@ -1117,7 +1320,7 @@ export class AvisoAdeudoListComponent implements OnInit {
 
       this.generando = true;
       const ids = candidatos.map(c => c.aguaUsuarioId);
-      this.avisoAdeudoService.generar(ids, 'SEGUNDO', result.value, []).subscribe({
+      this.avisoAdeudoService.generar(ids, 'SEGUNDO', result.value + '-01', []).subscribe({
         next: (resp) => {
           this.generando = false;
           const blob = resp.body;

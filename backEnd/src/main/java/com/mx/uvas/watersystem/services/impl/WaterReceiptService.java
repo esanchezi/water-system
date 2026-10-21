@@ -1,5 +1,6 @@
 package com.mx.uvas.watersystem.services.impl;
 
+import com.mx.uvas.watersystem.dto.CargoAplicadoDto;
 import com.mx.uvas.watersystem.dto.WaterReceiptDto;
 import com.mx.uvas.watersystem.dto.WaterReceiptPaymentDto;
 import com.mx.uvas.watersystem.helpers.WaterHelper;
@@ -8,6 +9,7 @@ import com.mx.uvas.watersystem.mapping.WaterReceiptMapper;
 import com.mx.uvas.watersystem.model.*;
 import com.mx.uvas.watersystem.repositories.IWaterReceiptRepository;
 import com.mx.uvas.watersystem.repositories.IWaterUserAnnualPaymentRepository;
+import com.mx.uvas.watersystem.repositories.IWaterAgreementRepository;
 import com.mx.uvas.watersystem.repositories.IWaterUserChargePaymentRepository;
 import com.mx.uvas.watersystem.repositories.IWaterUserChargeRepository;
 import com.mx.uvas.watersystem.response.WaterReceiptRestResponse;
@@ -45,6 +47,7 @@ public class WaterReceiptService implements IWaterReceiptService {
     private final IWaterUserAnnualPaymentRepository waterUserAnnualPaymentRepository;
     private final IWaterUserChargeRepository waterUserChargeRepository;
     private final IWaterUserChargePaymentRepository waterUserChargePaymentRepository;
+    private final IWaterAgreementRepository waterAgreementRepository;
 
     @Override
     @Transactional
@@ -60,7 +63,9 @@ public class WaterReceiptService implements IWaterReceiptService {
             java.time.LocalDate d = desde != null ? desde : java.time.LocalDate.of(1900, 1, 1);
             java.time.LocalDate h = hasta != null ? hasta : java.time.LocalDate.of(2999, 12, 31);
             List<WaterReceiptEntity> recibos = waterReceiptRepository.findByRangoFechas(d, h);
-            response.setData(recibos.stream().map(waterReceiptMapper::entityToDto).toList());
+            List<WaterReceiptDto> dtos = recibos.stream().map(waterReceiptMapper::entityToDto).toList();
+            adjuntarCargosAplicados(dtos);
+            response.setData(dtos);
             response.addMetadata(OK_RESPONSE_MESSAGE, CODIGO_OO, RECIBOS + " - " + ENCONTRADOS);
             return new ResponseEntity<>(response, HttpStatus.OK);
         } catch (Exception e) {
@@ -107,9 +112,56 @@ public class WaterReceiptService implements IWaterReceiptService {
         //user = waterUserHelper.updateWaterUserEstatus(request.getWaterUser(),user);
         guardarAniosPagados(request.getAniosPagados(), user);
         guardarAbonosACargos(abonosPendientes, receiptPersist);
+        aplicarConvenioDelRecibo(request, receiptPersist, user);
         log.info("Receipt saved id:{}",receiptPersist.getAguaReciboId());
 
         return waterReceiptMapper.entityToDto(receiptPersist);
+    }
+
+    // "Convenio / acuerdo" de la captura del recibo (pedido de Ely: muchas
+    // veces el acuerdo se anota informalmente al cobrar, pero no deja de ser
+    // un convenio). Tres casos: (1) viene un convenio existente -> se liga
+    // el recibo y el texto se agrega a su comentario; (2) crearConvenio ->
+    // se crea un convenio nuevo con ese texto, origen RECIBO; (3) nada.
+    // Es idempotente al editar: no duplica convenios ni repite el mismo
+    // texto en el comentario.
+    private void aplicarConvenioDelRecibo(WaterReceiptDto request, WaterReceiptEntity recibo, WaterUserEntity user) {
+        String texto = request.getConvenioComentario() != null ? request.getConvenioComentario().trim() : "";
+        String etiqueta = "[" + (recibo.getFecha() != null
+                ? recibo.getFecha().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) : "")
+                + " · recibo " + recibo.getNoFolio() + "] ";
+
+        Integer convenioId = request.getAguaConvenioId() != null ? request.getAguaConvenioId() : recibo.getAguaConvenioId();
+        if (convenioId != null) {
+            Optional<WaterAgreementEntity> opt = waterAgreementRepository.findById(convenioId);
+            if (opt.isPresent() && opt.get().getWaterUser() != null
+                    && opt.get().getWaterUser().getAguaUsuarioId().equals(user.getAguaUsuarioId())) {
+                WaterAgreementEntity c = opt.get();
+                recibo.setAguaConvenioId(c.getAguaConvenioId());
+                if (!texto.isEmpty() && (c.getComentario() == null || !c.getComentario().contains(texto))) {
+                    c.setComentario((c.getComentario() == null || c.getComentario().isBlank() ? "" : c.getComentario() + "\n")
+                            + etiqueta + texto);
+                    waterAgreementRepository.save(c);
+                }
+                waterReceiptRepository.save(recibo);
+            }
+            return;
+        }
+        if (Boolean.TRUE.equals(request.getCrearConvenio()) && !texto.isEmpty()) {
+            WaterAgreementEntity nuevo = WaterAgreementEntity.builder()
+                    .fecha(recibo.getFecha())
+                    .motivo("Acuerdo registrado en el recibo folio " + recibo.getNoFolio())
+                    .comentario(texto)
+                    .fechaCompromisoPago(request.getConvenioFechaCompromiso())
+                    .origen("RECIBO")
+                    .estatus(1)
+                    .userIdAdd(1)
+                    .dateAdd(LocalDateTime.now())
+                    .waterUser(user)
+                    .build();
+            recibo.setAguaConvenioId(waterAgreementRepository.save(nuevo).getAguaConvenioId());
+            waterReceiptRepository.save(recibo);
+        }
     }
 
     // v11 (sept. 2026, pedido explícito de Ely -- "en su caso es elegir en
@@ -164,11 +216,25 @@ public class WaterReceiptService implements IWaterReceiptService {
         return WaterUserChargePaymentEntity.builder()
                 .cargo(cargo)
                 .montoAplicado(montoAplicado)
-                .fechaPago(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS))
+                // Fecha real del pago (la de la línea del recibo), no la del
+                // momento en que se captura/edita -- importa al ligar cargos
+                // con un recibo viejo.
+                .fechaPago(fechaPagoDeLinea(paymentDto))
                 .estatus(1)
                 .userIdAdd(1)
                 .dateAdd(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS))
                 .build();
+    }
+
+    private LocalDateTime fechaPagoDeLinea(WaterReceiptPaymentDto paymentDto) {
+        try {
+            if (paymentDto.getFechaPagoStr() != null) {
+                return LocalDateTime.parse(paymentDto.getFechaPagoStr(), java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
+            }
+        } catch (Exception e) {
+            log.warn("No se pudo leer la fecha de pago de la línea ({}); se usa la actual", paymentDto.getFechaPagoStr());
+        }
+        return LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
     }
 
     // Edita un recibo ya existente -- incluye todo lo que trae el formulario
@@ -189,19 +255,53 @@ public class WaterReceiptService implements IWaterReceiptService {
 
             waterReceiptHelper.actualizarWaterReceiptEntity(existente, request, user, concepto);
 
+            // Los abonos a cargos que este recibo ya tenía se desligan de sus
+            // líneas ANTES de reemplazar las líneas (que se borran y se
+            // vuelven a crear), y se vuelven a ligar abajo con la línea nueva
+            // que apunta al mismo cargo.
+            List<WaterUserChargePaymentEntity> abonosExistentes =
+                    waterUserChargePaymentRepository.findByWaterReceipt_AguaReciboIdAndEstatus(id, 1);
+            abonosExistentes.forEach(a -> a.setWaterReceiptPayment(null));
+            waterUserChargePaymentRepository.saveAllAndFlush(abonosExistentes);
+
             if (existente.getWaterReceiptPayment() != null) {
                 existente.getWaterReceiptPayment().clear();
             } else {
                 existente.setWaterReceiptPayment(new HashSet<>());
             }
-            // Nota: al EDITAR un recibo no se aplican abonos de "cargo a
-            // liquidar" -- si se reutilizara aquí, cada vez que se vuelva a
-            // guardar la edición se duplicaría el abono. Esa reconciliación
-            // solo corre al capturar un recibo nuevo (create()).
-            createReceiptPayments(request.getWaterReceiptPayment(), existente, user);
+            // Al EDITAR también se aplican los "cargo a liquidar" elegidos,
+            // sin duplicar: si este mismo recibo ya tenía un abono sobre ese
+            // cargo, se conserva (con su monto) y solo se re-liga a la línea
+            // elegida. No se borran abonos existentes al editar.
+            List<WaterReceiptPaymentEntity> creadas = new ArrayList<>();
+            List<WaterUserChargePaymentEntity> abonosPendientes =
+                    createReceiptPayments(request.getWaterReceiptPayment(), existente, user, creadas);
+
+            java.util.Set<Integer> cargosYaAbonados = new HashSet<>();
+            List<WaterUserChargePaymentEntity> relig = new ArrayList<>();
+            List<WaterReceiptPaymentDto> lineas = request.getWaterReceiptPayment();
+            for (int i = 0; i < lineas.size(); i++) {
+                Integer cargoId = lineas.get(i).getCargoALiquidarId();
+                if (cargoId == null) continue;
+                for (WaterUserChargePaymentEntity ab : abonosExistentes) {
+                    if (ab.getWaterReceiptPayment() == null && ab.getCargo() != null
+                            && cargoId.equals(ab.getCargo().getAguaUsuarioCargoId())) {
+                        ab.setWaterReceiptPayment(creadas.get(i));
+                        relig.add(ab);
+                        cargosYaAbonados.add(cargoId);
+                        break;
+                    }
+                }
+            }
+            abonosPendientes = abonosPendientes.stream()
+                    .filter(a -> !cargosYaAbonados.contains(a.getCargo().getAguaUsuarioCargoId()))
+                    .toList();
 
             WaterReceiptEntity receiptPersist = waterReceiptRepository.save(existente);
             guardarAniosPagados(request.getAniosPagados(), user);
+            waterUserChargePaymentRepository.saveAll(relig);
+            guardarAbonosACargos(abonosPendientes, receiptPersist);
+            aplicarConvenioDelRecibo(request, receiptPersist, user);
             log.info("Receipt updated id:{}", receiptPersist.getAguaReciboId());
 
             response.setData(List.of(waterReceiptMapper.entityToDto(receiptPersist)));
@@ -231,6 +331,13 @@ public class WaterReceiptService implements IWaterReceiptService {
     // recibo asignado -- ver guardarAbonosACargos()), armados a partir de
     // cada línea que haya traído cargoALiquidarId.
     private List<WaterUserChargePaymentEntity> createReceiptPayments(List<WaterReceiptPaymentDto> paymentDtos, WaterReceiptEntity waterReceiptToPersist, WaterUserEntity user) {
+        return createReceiptPayments(paymentDtos, waterReceiptToPersist, user, new ArrayList<>());
+    }
+
+    // "creadas" recibe las líneas del recibo en el mismo orden que paymentDtos
+    // (para poder ligar cada abono con su línea al editar).
+    private List<WaterUserChargePaymentEntity> createReceiptPayments(List<WaterReceiptPaymentDto> paymentDtos, WaterReceiptEntity waterReceiptToPersist, WaterUserEntity user,
+                                                                      List<WaterReceiptPaymentEntity> creadas) {
         List<WaterUserChargePaymentEntity> abonosPendientes = new ArrayList<>();
         for (WaterReceiptPaymentDto paymentDto : paymentDtos) {
             CatalogOptionsEntity comite = waterHelper.getCatalogOptionOrThrow(paymentDto.getComiteId());
@@ -239,13 +346,51 @@ public class WaterReceiptService implements IWaterReceiptService {
             WaterReceiptPaymentEntity payment = waterReceiptHelper.buildWaterReceiptPaymentEntity(paymentDto, waterReceiptToPersist, comite, tipoPago,concepto);
             waterReceiptToPersist.addPayment(payment);
             waterReceiptToPersist.updatePayments();
+            creadas.add(payment);
 
             WaterUserChargePaymentEntity abono = construirAbonoSiAplica(paymentDto, user);
             if (abono != null) {
+                abono.setWaterReceiptPayment(payment);
                 abonosPendientes.add(abono);
             }
         }
         return abonosPendientes;
+    }
+
+    // Agrega a cada recibo los cargos (Aviso, Mantenimiento, Multa...) a los
+    // que se le aplicó dinero, en consultas por lotes (no una por recibo).
+    private void adjuntarCargosAplicados(List<WaterReceiptDto> dtos) {
+        if (dtos == null || dtos.isEmpty()) return;
+        java.util.Map<Integer, List<CargoAplicadoDto>> porRecibo = new java.util.HashMap<>();
+        List<Integer> ids = dtos.stream().map(WaterReceiptDto::getAguaReciboId).filter(java.util.Objects::nonNull).toList();
+        for (int i = 0; i < ids.size(); i += 1000) {
+            List<Integer> lote = ids.subList(i, Math.min(i + 1000, ids.size()));
+            for (WaterUserChargePaymentEntity p : waterUserChargePaymentRepository.findActivosByReciboIds(lote)) {
+                var c = new CargoAplicadoDto();
+                c.setAguaUsuarioCargoId(p.getCargo().getAguaUsuarioCargoId());
+                c.setConcepto(p.getCargo().getConcepto() != null ? p.getCargo().getConcepto().getNombre() : null);
+                c.setDescripcion(p.getCargo().getDescripcion());
+                c.setMontoAplicado(p.getMontoAplicado());
+                c.setReciboPagoId(p.getWaterReceiptPayment() != null ? p.getWaterReceiptPayment().getAguaReciboPagoId() : null);
+                porRecibo.computeIfAbsent(p.getWaterReceipt().getAguaReciboId(), k -> new ArrayList<>()).add(c);
+            }
+        }
+        dtos.forEach(d -> d.setCargosAplicados(porRecibo.getOrDefault(d.getAguaReciboId(), List.of())));
+        // Además, cada línea del recibo indica el cargo que liquidó (si se ligó).
+        java.util.Map<Integer, CargoAplicadoDto> porLinea = new java.util.HashMap<>();
+        for (List<CargoAplicadoDto> lista : porRecibo.values()) {
+            lista.stream().filter(c -> c.getReciboPagoId() != null).forEach(c -> porLinea.put(c.getReciboPagoId(), c));
+        }
+        dtos.forEach(d -> {
+            if (d.getWaterReceiptPayment() == null) return;
+            d.getWaterReceiptPayment().forEach(l -> {
+                CargoAplicadoDto c = porLinea.get(l.getAguaReciboPagoId());
+                if (c != null) {
+                    l.setCargoALiquidarId(c.getAguaUsuarioCargoId());
+                    l.setCargoDescripcion(c.getDescripcion());
+                }
+            });
+        });
     }
 
     private ResponseEntity<WaterReceiptRestResponse> findWaterReceipts(List<WaterReceiptEntity> waterReceipts, String receiptType) {
@@ -257,6 +402,7 @@ public class WaterReceiptService implements IWaterReceiptService {
             List<WaterReceiptDto> waterReceiptDtos = waterReceipts.stream()
                     .map(waterReceiptMapper::entityToDto)
                     .toList();
+            adjuntarCargosAplicados(waterReceiptDtos);
 
             response.setData(waterReceiptDtos);
             response.addMetadata(OK_RESPONSE_MESSAGE, CODIGO_OO, receiptType + " - " + ENCONTRADOS);

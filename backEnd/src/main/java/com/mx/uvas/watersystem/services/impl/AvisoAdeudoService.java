@@ -6,6 +6,7 @@ import com.mx.uvas.watersystem.dto.AvisoAdeudoAtencionRequestDto;
 import com.mx.uvas.watersystem.dto.AvisoAdeudoCambiarFechaPresentacionRequestDto;
 import com.mx.uvas.watersystem.dto.AvisoAdeudoCancelarRequestDto;
 import com.mx.uvas.watersystem.dto.AvisoAdeudoEntregaRequestDto;
+import com.mx.uvas.watersystem.dto.AvisoAdeudoDto;
 import com.mx.uvas.watersystem.dto.AvisoAdeudoGenerarRequestDto;
 import com.mx.uvas.watersystem.dto.UsuarioNoRegistradoDto;
 import com.mx.uvas.watersystem.dto.UsuarioManualAdeudoDto;
@@ -31,6 +32,7 @@ import com.mx.uvas.watersystem.utils.Constants;
 import com.mx.uvas.watersystem.utils.CurrentUserService;
 import com.mx.uvas.watersystem.utils.ResponseHandler;
 import com.mx.uvas.watersystem.utils.ValorGeneralClave;
+import com.mx.uvas.watersystem.utils.enums.EstadoCarta;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -87,6 +89,15 @@ public class AvisoAdeudoService {
     // de este archivo -- ver nota donde estaba crearCargoMantenimiento().
     // El nombre del concepto y los años siguen viviendo en AdeudoLuzService,
     // que es quien ahora calcula este adeudo en vivo.
+
+    // Personas SIN usuario: el Comité cobra Mantenimiento de cajón por estos
+    // años ($100 c/u) y el aviso acumula $200 por cada aviso (Primero $200,
+    // Segundo $400). Se calcula al generar la carta, sin crear cargos (no
+    // tienen cuenta en el sistema). Los años/monto replican los de
+    // AdeudoLuzService para usuarios registrados.
+    private static final List<Integer> ANIOS_MANTENIMIENTO_NO_REGISTRADO = List.of(2024, 2025);
+    private static final double MONTO_MANTENIMIENTO_POR_ANIO = 100d;
+    private static final double MONTO_AVISO_RESPALDO = 200d;
 
     private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     // NumberFormat no es thread-safe -- se crea una instancia nueva en cada
@@ -173,7 +184,7 @@ public class AvisoAdeudoService {
         }
         List<Integer> aguaUsuarioIds = lista.stream().map(AdeudoLuzUsuarioDto::getAguaUsuarioId).toList();
         List<AvisoAdeudoEntity> avisos = avisoAdeudoRepository
-                .findByWaterUser_AguaUsuarioIdInAndEstatusOrderByFolioNotificacionDesc(aguaUsuarioIds, 1);
+                .findNoCanceladasDeUsuarios(aguaUsuarioIds);
 
         Map<Integer, AvisoAdeudoEntity> ultimoPorUsuario = new HashMap<>();
         for (AvisoAdeudoEntity aviso : avisos) {
@@ -247,12 +258,263 @@ public class AvisoAdeudoService {
         AvisoAdeudoRestResponse response = new AvisoAdeudoRestResponse();
         try {
             List<AvisoAdeudoEntity> avisos = avisoAdeudoRepository.findByEstatusInOrderByFolioNotificacionDesc(List.of(1, 0));
-            response.setData(avisos.stream().map(avisoAdeudoMapper::entityToDto).toList());
+            List<AvisoAdeudoDto> dtos = avisos.stream().map(avisoAdeudoMapper::entityToDto).toList();
+            asignarCiclos(dtos);
+            response.setData(dtos);
             response.addMetadata(Constants.OK_RESPONSE_MESSAGE, Constants.OK_RESPONSE_CODE, "Historial encontrado");
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             return ResponseHandler.handleInternalServerError(response, "Error al consultar el historial de avisos", e);
         }
+    }
+
+    // Al generar un Segundo aviso, el Primero anterior (mismo usuario, o el
+    // folio de origen si es persona sin usuario) queda SUPERADA si todavía
+    // no tenía una atención registrada.
+    private void marcarPrimerosSuperados(AvisoAdeudoEntity segundo) {
+        if (!"SEGUNDO".equalsIgnoreCase(segundo.getTipoAviso())) return;
+        List<AvisoAdeudoEntity> primeros = segundo.getWaterUser() != null
+                ? avisoAdeudoRepository.findNoCanceladasPorUsuario(segundo.getWaterUser().getAguaUsuarioId())
+                : (segundo.getFolioAvisoOrigen() != null
+                    ? avisoAdeudoRepository.findByFolioNotificacion(segundo.getFolioAvisoOrigen()) : List.<AvisoAdeudoEntity>of());
+        for (AvisoAdeudoEntity p : primeros) {
+            if ("PRIMERO".equalsIgnoreCase(p.getTipoAviso()) && !p.estaCancelada()
+                    && p.getFolioNotificacion() < segundo.getFolioNotificacion()
+                    && p.getFechaAtencion() == null) {
+                p.setEstadoCarta(EstadoCarta.SUPERADA);
+                avisoAdeudoRepository.save(p);
+            }
+        }
+    }
+
+    // Multa acumulada de una persona sin usuario: lo que se lleva en avisos
+    // (Primero = 1 x aviso, Segundo = 2 x aviso, con el valor vigente del Aviso).
+    private double multaNoRegistrado(String tipoAviso, LocalDateTime ahora) {
+        double monto = valorGeneralService.getMontoVigente(ValorGeneralClave.AVISO, ahora.getYear());
+        if (monto <= 0) monto = MONTO_AVISO_RESPALDO;
+        return monto * ("SEGUNDO".equalsIgnoreCase(tipoAviso) ? 2 : 1);
+    }
+
+    private double mantenimientoNoRegistrado() {
+        return ANIOS_MANTENIMIENTO_NO_REGISTRADO.size() * MONTO_MANTENIMIENTO_POR_ANIO;
+    }
+
+    private String mantenimientoNoRegistradoTexto(NumberFormat formatoMoneda) {
+        return ANIOS_MANTENIMIENTO_NO_REGISTRADO.stream()
+                .map(a -> formatoMoneda.format(MONTO_MANTENIMIENTO_POR_ANIO) + " - " + a)
+                .collect(Collectors.joining(" | "));
+    }
+
+    // Segundo aviso de una persona SIN usuario en el sistema, a partir de su
+    // Primer aviso ya entregado: mismo nombre/domicilio, multa acumulada de 2
+    // avisos y mantenimiento por año, sin crear cargos. Se guarda en el
+    // historial ligado al Primero por folioAvisoOrigen.
+    @Transactional
+    public byte[] generarSegundoNoRegistrado(Integer avisoAdeudoId, LocalDate fechaPresentacion) throws IOException, DocumentException {
+        AvisoAdeudoEntity primero = avisoAdeudoRepository.findById(avisoAdeudoId)
+                .orElseThrow(() -> new IllegalArgumentException("Aviso no encontrado"));
+        if (primero.getWaterUser() != null) {
+            throw new IllegalArgumentException("Esta carta es de un usuario registrado: usa el flujo normal de Segundo aviso");
+        }
+        if (primero.estaCancelada()) {
+            throw new IllegalArgumentException("El Primer aviso está cancelado");
+        }
+        if (!"PRIMERO".equalsIgnoreCase(primero.getTipoAviso()) || primero.getFechaEntrega() == null) {
+            throw new IllegalArgumentException("El Primer aviso debe estar entregado");
+        }
+        boolean yaTiene = avisoAdeudoRepository.findByEstatusInOrderByFolioNotificacionDesc(List.of(1)).stream()
+                .filter(a -> !a.estaCancelada())
+                .anyMatch(a -> primero.getFolioNotificacion().equals(a.getFolioAvisoOrigen()));
+        if (yaTiene) {
+            throw new IllegalArgumentException("Este Primer aviso ya tiene Segundo aviso");
+        }
+
+        if (fechaPresentacion != null) fechaPresentacion = fechaPresentacion.withDayOfMonth(1);
+        NumberFormat formatoMoneda = NumberFormat.getCurrencyInstance(new Locale("es", "MX"));
+        LocalDateTime ahora = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        Integer folio = Optional.ofNullable(avisoAdeudoRepository.findMaxFolio()).orElse(0) + 1;
+        double total = CUOTAS_FIJAS_NO_REGISTRADO.values().stream().mapToDouble(Double::doubleValue).sum();
+        String periodos = CUOTAS_FIJAS_NO_REGISTRADO.entrySet().stream()
+                .map(e -> e.getKey() + " - " + formatoMoneda.format(e.getValue()))
+                .collect(Collectors.joining(" | "));
+        double multa = multaNoRegistrado("SEGUNDO", ahora);
+
+        AvisoAdeudoEntity segundoNuevo = avisoAdeudoRepository.save(AvisoAdeudoEntity.builder()
+                .folioNotificacion(folio)
+                .tipoAviso("SEGUNDO")
+                .nombreUsuarioTitular(primero.getNombreUsuarioTitular())
+                .domicilioToma(primero.getDomicilioToma())
+                .periodosAdeudados(periodos)
+                .adeudoTotal(total)
+                .multaAcumulada(multa)
+                .fechaPresentacion(fechaPresentacion)
+                .diaPresentacionPendiente(true)
+                .folioAvisoOrigen(primero.getFolioNotificacion())
+                .estatus(1)
+                .userIdAdd(currentUserService.getCurrentUserId())
+                .dateAdd(ahora)
+                .build());
+        marcarPrimerosSuperados(segundoNuevo);
+
+        CartaAdeudoDatos carta = new CartaAdeudoDatos(
+                folio, "SEGUNDO", primero.getNombreUsuarioTitular(), "", primero.getDomicilioToma(),
+                total, null, "", periodos + " | Total " + formatoMoneda.format(total),
+                fechaPresentacion, true, multa, null, notaDePrimerAviso(primero),
+                mantenimientoNoRegistrado(), mantenimientoNoRegistradoTexto(formatoMoneda), null);
+        return avisoAdeudoPdfService.generarLote(List.of(carta));
+    }
+
+    // Ciclo = Primer aviso (su folio) + los Segundos avisos que le siguen,
+    // por usuario. Un Primer aviso nuevo (cuando el usuario vuelve a caer
+    // en mora) inicia otro ciclo. Las cartas canceladas no inician ciclo.
+    private void asignarCiclos(List<AvisoAdeudoDto> dtos) {
+        Map<Integer, List<AvisoAdeudoDto>> porUsuario = new HashMap<>();
+        for (AvisoAdeudoDto d : dtos) {
+            if (d.getAguaUsuarioId() != null) {
+                porUsuario.computeIfAbsent(d.getAguaUsuarioId(), k -> new ArrayList<>()).add(d);
+            }
+        }
+        for (List<AvisoAdeudoDto> lista : porUsuario.values()) {
+            lista.sort(java.util.Comparator.comparing(AvisoAdeudoDto::getFolioNotificacion));
+            Integer ancla = null;
+            int numero = 0;
+            for (AvisoAdeudoDto d : lista) {
+                boolean cancelada = Boolean.TRUE.equals(d.getCancelada());
+                if ("PRIMERO".equalsIgnoreCase(d.getTipoAviso())) {
+                    d.setCicloFolio(d.getFolioNotificacion());
+                    if (!cancelada) {
+                        ancla = d.getFolioNotificacion();
+                        numero++;
+                        d.setCicloNumero(numero);
+                    }
+                } else if (ancla != null) {
+                    d.setCicloFolio(ancla);
+                    d.setCicloNumero(numero);
+                } else if (!cancelada) {
+                    // Segundo aviso sin Primero (cartas viejas): inicia su propio ciclo.
+                    d.setCicloFolio(d.getFolioNotificacion());
+                    ancla = d.getFolioNotificacion();
+                    numero++;
+                    d.setCicloNumero(numero);
+                } else {
+                    d.setCicloFolio(d.getFolioNotificacion());
+                }
+            }
+            final int total = numero;
+            lista.forEach(d -> d.setTotalCiclos(total));
+        }
+    }
+
+    // Número de ciclo (1, 2, 3...) de una carta dentro de su usuario.
+    private Integer cicloNumeroDe(AvisoAdeudoEntity aviso) {
+        if (aviso.getWaterUser() == null) return 1;
+        Integer cicloFolio = cicloFolioDe(aviso);
+        long n = avisoAdeudoRepository
+                .findNoCanceladasPorUsuario(aviso.getWaterUser().getAguaUsuarioId())
+                .stream()
+                .filter(x -> "PRIMERO".equalsIgnoreCase(x.getTipoAviso()) && x.getFolioNotificacion() <= cicloFolio)
+                .count();
+        return (int) Math.max(n, 1);
+    }
+
+    // Folio del ciclo de una carta (ver asignarCiclos()).
+    private Integer cicloFolioDe(AvisoAdeudoEntity aviso) {
+        if ("PRIMERO".equalsIgnoreCase(aviso.getTipoAviso()) || aviso.getWaterUser() == null) {
+            return aviso.getFolioNotificacion();
+        }
+        return avisoAdeudoRepository
+                .findNoCanceladasPorUsuario(aviso.getWaterUser().getAguaUsuarioId())
+                .stream()
+                .filter(a -> "PRIMERO".equalsIgnoreCase(a.getTipoAviso()) && a.getFolioNotificacion() < aviso.getFolioNotificacion())
+                .map(AvisoAdeudoEntity::getFolioNotificacion)
+                .findFirst().orElse(aviso.getFolioNotificacion());
+    }
+
+    // Convenio al marcar una carta como atendida con resultado CONVENIO: ya
+    // NO se crea uno solo (lo que se acordó en cada caso se captura a mano
+    // en el convenio, desde el botón de la fila). Aquí solo se mantiene al
+    // día un convenio ya ligado, o se liga el que se indicó por folio.
+    private void sincronizarConvenio(AvisoAdeudoEntity aviso, Integer userId) {
+        if (aviso.getAguaConvenioId() != null) {
+            waterAgreementRepository.findById(aviso.getAguaConvenioId()).ifPresent(c -> {
+                if (aviso.getFechaCompromiso() != null) {
+                    c.setFechaCompromisoPago(aviso.getFechaCompromiso());
+                    c.setUserIdUpdate(userId);
+                    c.setDateUpdate(LocalDateTime.now());
+                    waterAgreementRepository.save(c);
+                }
+            });
+            return;
+        }
+        if (aviso.getFolioConvenioVinculado() != null) {
+            WaterAgreementEntity existente = waterAgreementRepository.findFirstByNoFolio(aviso.getFolioConvenioVinculado());
+            if (existente != null) {
+                vincularConvenio(aviso, existente, userId);
+            }
+        }
+    }
+
+    // Liga la carta con un convenio formal: la carta queda atendida como
+    // CONVENIO (con la fecha comprometida del convenio) y el convenio
+    // registra de qué carta/ciclo nació.
+    private void vincularConvenio(AvisoAdeudoEntity aviso, WaterAgreementEntity convenio, Integer userId) {
+        aviso.setAguaConvenioId(convenio.getAguaConvenioId());
+        if (aviso.getFechaAtencion() == null || !"CONVENIO".equals(aviso.getResultadoAtencion())) {
+            aviso.setResultadoAtencion("CONVENIO");
+            aviso.setFechaAtencion(LocalDateTime.now());
+            aviso.setUserIdAtencion(userId);
+        }
+        if (convenio.getFechaCompromisoPago() != null) {
+            aviso.setFechaCompromiso(convenio.getFechaCompromisoPago());
+        }
+        if (convenio.getOrigen() == null) {
+            convenio.setOrigen("CARTA");
+            convenio.setFolioAvisoOrigen(aviso.getFolioNotificacion());
+            convenio.setCicloFolio(cicloFolioDe(aviso));
+            convenio.setCicloNumero(cicloNumeroDe(aviso));
+            waterAgreementRepository.save(convenio);
+        }
+    }
+
+    // Liga una carta con un convenio YA existente del mismo usuario.
+    @Transactional
+    public ResponseEntity<AvisoAdeudoRestResponse> ligarConvenio(Integer avisoAdeudoId, Integer aguaConvenioId) {
+        AvisoAdeudoRestResponse response = new AvisoAdeudoRestResponse();
+        try {
+            Optional<AvisoAdeudoEntity> avisoOpt = avisoAdeudoRepository.findById(avisoAdeudoId);
+            Optional<WaterAgreementEntity> convenioOpt = waterAgreementRepository.findById(aguaConvenioId);
+            if (avisoOpt.isEmpty() || convenioOpt.isEmpty()) {
+                response.addMetadata(Constants.ERROR_RESPONSE_MESSAGE, Constants.ERROR_RESPONSE_CODE, "Carta o convenio no encontrado");
+                return ResponseEntity.badRequest().body(response);
+            }
+            AvisoAdeudoEntity aviso = avisoOpt.get();
+            WaterAgreementEntity convenio = convenioOpt.get();
+            if (aviso.estaCancelada()) {
+                response.addMetadata(Constants.ERROR_RESPONSE_MESSAGE, Constants.ERROR_RESPONSE_CODE, "La carta está cancelada");
+                return ResponseEntity.badRequest().body(response);
+            }
+            if (aviso.getWaterUser() == null || convenio.getWaterUser() == null
+                    || !aviso.getWaterUser().getAguaUsuarioId().equals(convenio.getWaterUser().getAguaUsuarioId())) {
+                response.addMetadata(Constants.ERROR_RESPONSE_MESSAGE, Constants.ERROR_RESPONSE_CODE, "El convenio no corresponde a este usuario");
+                return ResponseEntity.badRequest().body(response);
+            }
+            vincularConvenio(aviso, convenio, currentUserService.getCurrentUserId());
+            avisoAdeudoRepository.save(aviso);
+            response.setData(List.of(avisoAdeudoMapper.entityToDto(aviso)));
+            response.addMetadata(Constants.OK_RESPONSE_MESSAGE, Constants.OK_RESPONSE_CODE, "Carta ligada al convenio");
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            return ResponseHandler.handleInternalServerError(response, "Error al ligar la carta con el convenio", e);
+        }
+    }
+
+    // Lo usa WaterAgreementService al crear un convenio desde una carta.
+    @Transactional
+    public void ligarConvenioNuevo(Integer avisoAdeudoId, WaterAgreementEntity convenio) {
+        avisoAdeudoRepository.findById(avisoAdeudoId).ifPresent(aviso -> {
+            vincularConvenio(aviso, convenio, currentUserService.getCurrentUserId());
+            avisoAdeudoRepository.save(aviso);
+        });
     }
 
     // Registra que una carta ya generada fue entregada (o el intento de
@@ -270,6 +532,10 @@ public class AvisoAdeudoService {
             }
             AvisoAdeudoEntity aviso = avisoOpt.get();
             aviso.setFechaEntrega(request.getFechaEntrega() != null ? request.getFechaEntrega() : LocalDateTime.now());
+            if (request.getFechaPresentacion() != null) {
+                aviso.setFechaPresentacion(request.getFechaPresentacion());
+                aviso.setDiaPresentacionPendiente(false);
+            }
             aviso.setTipoEntrega(request.getTipoEntrega());
             aviso.setNombreReceptor(request.getNombreReceptor());
             aviso.setParentescoReceptor(request.getParentescoReceptor());
@@ -322,7 +588,8 @@ public class AvisoAdeudoService {
                 return ResponseEntity.badRequest().body(response);
             }
             AvisoAdeudoEntity aviso = avisoOpt.get();
-            aviso.setEstatus(0);
+            // El estatus (borrado lógico) NO se toca: se conserva la trazabilidad.
+            aviso.setEstadoCarta(EstadoCarta.CANCELADA);
             aviso.setUserIdCancela(currentUserService.getCurrentUserId());
             aviso.setDateCancela(LocalDateTime.now());
             String comentario = request != null ? request.getComentarioCancela() : null;
@@ -362,7 +629,7 @@ public class AvisoAdeudoService {
                 return ResponseEntity.badRequest().body(response);
             }
             AvisoAdeudoEntity aviso = avisoOpt.get();
-            if (aviso.getEstatus() != null && aviso.getEstatus() == 0) {
+            if (aviso.estaCancelada()) {
                 response.addMetadata(Constants.ERROR_RESPONSE_MESSAGE, Constants.ERROR_RESPONSE_CODE, "El aviso está cancelado");
                 return ResponseEntity.badRequest().body(response);
             }
@@ -398,7 +665,8 @@ public class AvisoAdeudoService {
                 return ResponseEntity.badRequest().body(response);
             }
             AvisoAdeudoEntity aviso = avisoOpt.get();
-            aviso.setEstatus(1);
+            aviso.setEstadoCarta(null);
+            aviso.recalcularEstado();
             aviso.setUserIdCancela(null);
             aviso.setDateCancela(null);
             avisoAdeudoRepository.save(aviso);
@@ -566,6 +834,10 @@ public class AvisoAdeudoService {
             aviso.setFechaCompromiso("CONVENIO".equals(resultado) ? request.getFechaCompromiso() : null);
             aviso.setFechaAtencion(LocalDateTime.now());
             aviso.setUserIdAtencion(currentUserService.getCurrentUserId());
+            if ("CONVENIO".equals(resultado)) {
+                // El seguimiento del convenio vive en el módulo de Convenios.
+                sincronizarConvenio(aviso, aviso.getUserIdAtencion());
+            }
             avisoAdeudoRepository.save(aviso);
 
             response.setData(List.of(avisoAdeudoMapper.entityToDto(aviso)));
@@ -586,6 +858,10 @@ public class AvisoAdeudoService {
     @Transactional
     public GenerarAvisosResultado generar(AvisoAdeudoGenerarRequestDto request) throws IOException, DocumentException {
         String tipoAviso = normalizarTipoAviso(request.getTipoAviso());
+        // Solo se pide el MES: se guarda el día 1 y el día real se captura al entregar.
+        if (request.getFechaPresentacion() != null) {
+            request.setFechaPresentacion(request.getFechaPresentacion().withDayOfMonth(1));
+        }
         List<Integer> aguaUsuarioIds = request.getAguaUsuarioIds() != null ? request.getAguaUsuarioIds() : new ArrayList<>();
 
         // Usuarios manuales marcados con calcularAutomatico=true (pedido de
@@ -732,6 +1008,7 @@ public class AvisoAdeudoService {
                     .fechaUltimoPago(adeudo.getFechaUltimoPago())
                     .multaAcumulada(multaAcumulada)
                     .fechaPresentacion(request.getFechaPresentacion())
+                        .diaPresentacionPendiente(true)
                     .estatus(1)
                     .userIdAdd(userIdAdd)
                     .dateAdd(ahora)
@@ -741,8 +1018,10 @@ public class AvisoAdeudoService {
 
         // Personas SIN usuario en el sistema -- no hay recibos que
         // consultar ni WaterUserEntity al cual ligar, así que se calculan
-        // aparte (cuota fija por año) y NO se guardan en el historial
-        // (agua_aviso_adeudo.usuario_id es NOT NULL).
+        // aparte (cuota fija por año). SE GUARDAN en el historial (con
+        // usuario vacío y su nombre en nombreUsuarioTitular): antes no se
+        // guardaban y su folio se volvía a asignar, duplicándolo (el folio
+        // siguiente se toma del mayor folio guardado).
         if (request.getNoRegistrados() != null) {
             for (UsuarioNoRegistradoDto noRegistrado : request.getNoRegistrados()) {
                 if (noRegistrado == null || noRegistrado.getNombre() == null || noRegistrado.getNombre().isBlank()) {
@@ -757,6 +1036,23 @@ public class AvisoAdeudoService {
                         .collect(Collectors.joining(" | "))
                         + " | Total " + formatoMoneda.format(total);
 
+                paraGuardar.add(AvisoAdeudoEntity.builder()
+                        .folioNotificacion(folio)
+                        .tipoAviso(tipoAviso)
+                        .nombreUsuarioTitular(noRegistrado.getNombre().trim())
+                        .domicilioToma(noRegistrado.getDireccion() != null ? noRegistrado.getDireccion().trim() : "")
+                        .periodosAdeudados(CUOTAS_FIJAS_NO_REGISTRADO.entrySet().stream()
+                                .map(e -> e.getKey() + " - " + formatoMoneda.format(e.getValue()))
+                                .collect(Collectors.joining(" | ")))
+                        .adeudoTotal(total)
+                        .multaAcumulada(multaNoRegistrado(tipoAviso, ahora))
+                        .fechaPresentacion(request.getFechaPresentacion())
+                        .diaPresentacionPendiente(true)
+                        .estatus(1)
+                        .userIdAdd(userIdAdd)
+                        .dateAdd(ahora)
+                        .build());
+
                 cartas.add(new CartaAdeudoDatos(
                         folio,
                         tipoAviso,
@@ -769,11 +1065,11 @@ public class AvisoAdeudoService {
                         desglosePorAnio,
                         request.getFechaPresentacion(),
                         true,
-                        0d,
+                        multaNoRegistrado(tipoAviso, ahora),
                         null,
                         null,
-                        0d,
-                        "",
+                        mantenimientoNoRegistrado(),
+                        mantenimientoNoRegistradoTexto(formatoMoneda),
                         null
                 ));
             }
@@ -868,6 +1164,7 @@ public class AvisoAdeudoService {
                         .fechaUltimoPago(adeudo.getFechaUltimoPago())
                         .multaAcumulada(multaAcumulada)
                         .fechaPresentacion(request.getFechaPresentacion())
+                        .diaPresentacionPendiente(true)
                         .estatus(1)
                         .userIdAdd(userIdAdd)
                         .dateAdd(ahora)
@@ -944,6 +1241,7 @@ public class AvisoAdeudoService {
                         .fechaUltimoPago(null)
                         .multaAcumulada(multaAcumulada)
                         .fechaPresentacion(request.getFechaPresentacion())
+                        .diaPresentacionPendiente(true)
                         .estatus(1)
                         .userIdAdd(userIdAdd)
                         .dateAdd(ahora)
@@ -958,6 +1256,9 @@ public class AvisoAdeudoService {
 
         byte[] pdf = avisoAdeudoPdfService.generarLote(cartas);
         avisoAdeudoRepository.saveAll(paraGuardar);
+        for (AvisoAdeudoEntity nuevo : paraGuardar) {
+            marcarPrimerosSuperados(nuevo);
+        }
 
         return new GenerarAvisosResultado(pdf, cartas.size(), omitidos);
     }
@@ -967,14 +1268,32 @@ public class AvisoAdeudoService {
     // con la fecha de presentación vigente (incluye reprogramaciones). El
     // renglón de mantenimiento de cajón no se guarda en el snapshot, por lo
     // que no se reimprime. Devuelve null si no existe o está cancelada.
-    public byte[] reimprimir(Integer avisoAdeudoId) throws IOException, DocumentException {
+    @Transactional
+    public byte[] reimprimir(Integer avisoAdeudoId, LocalDate nuevoMesPresentacion) throws IOException, DocumentException {
         Optional<AvisoAdeudoEntity> opt = avisoAdeudoRepository.findById(avisoAdeudoId);
         if (opt.isEmpty()) {
             return null;
         }
         AvisoAdeudoEntity a = opt.get();
-        if (a.getEstatus() != null && a.getEstatus() == 0) {
+        if (a.estaCancelada()) {
             return null;
+        }
+        // Reimprimir una carta que aún no se entrega: puede cambiar el MES de
+        // presentación (el día se captura al entregar). Se conserva el mes
+        // original (solo la primera vez) para trazabilidad.
+        if (nuevoMesPresentacion != null && a.getFechaEntrega() == null
+                && Boolean.TRUE.equals(a.getDiaPresentacionPendiente())) {
+            LocalDate nuevo = nuevoMesPresentacion.withDayOfMonth(1);
+            if (a.getFechaPresentacion() == null || !nuevo.equals(a.getFechaPresentacion())) {
+                if (a.getFechaPresentacionOriginal() == null) {
+                    a.setFechaPresentacionOriginal(a.getFechaPresentacion());
+                }
+                a.setFechaPresentacion(nuevo);
+                a.setDateCambioFechaPresentacion(LocalDateTime.now());
+                a.setUserIdCambioFechaPresentacion(currentUserService.getCurrentUserId());
+                a.setComentarioCambioFechaPresentacion("Cambio de mes al reimprimir (carta aún sin entregar)");
+                avisoAdeudoRepository.save(a);
+            }
         }
         NumberFormat formatoMoneda = NumberFormat.getCurrencyInstance(new Locale("es", "MX"));
         double total = a.getAdeudoTotal() != null ? a.getAdeudoTotal() : 0d;
@@ -982,8 +1301,10 @@ public class AvisoAdeudoService {
                 ? a.getPeriodosAdeudados() + " | " : "") + "Total " + formatoMoneda.format(total);
         Integer noUsuario = a.getWaterUser() != null ? a.getWaterUser().getNoUsuario() : null;
         String nombre = (noUsuario != null ? noUsuario + " - " : "") + a.getNombreUsuarioTitular();
-        String nota = "SEGUNDO".equalsIgnoreCase(a.getTipoAviso()) && a.getWaterUser() != null
-                ? construirNotaEntregaPrimerAviso(a.getWaterUser().getAguaUsuarioId())
+        boolean sinUsuario = a.getWaterUser() == null;
+        String nota = "SEGUNDO".equalsIgnoreCase(a.getTipoAviso())
+                ? (sinUsuario ? construirNotaDesdeOrigen(a.getFolioAvisoOrigen())
+                              : construirNotaEntregaPrimerAviso(a.getWaterUser().getAguaUsuarioId()))
                 : null;
         CartaAdeudoDatos carta = new CartaAdeudoDatos(
                 a.getFolioNotificacion(),
@@ -996,12 +1317,13 @@ public class AvisoAdeudoService {
                 a.getFechaUltimoPago() != null ? a.getFechaUltimoPago().format(FORMATO_FECHA) : "",
                 desglose,
                 a.getFechaPresentacion(),
-                false,
-                a.getMultaAcumulada() != null ? a.getMultaAcumulada() : 0d,
+                a.getWaterUser() == null,
+                a.getMultaAcumulada() != null && a.getMultaAcumulada() > 0 ? a.getMultaAcumulada()
+                        : (sinUsuario ? multaNoRegistrado(a.getTipoAviso(), LocalDateTime.now()) : 0d),
                 null,
                 nota,
-                0d,
-                "",
+                sinUsuario ? mantenimientoNoRegistrado() : 0d,
+                sinUsuario ? mantenimientoNoRegistradoTexto(formatoMoneda) : "",
                 null);
         return avisoAdeudoPdfService.generarLote(List.of(carta));
     }
@@ -1136,7 +1458,7 @@ public class AvisoAdeudoService {
     // se entregó -- ver enriquecerConUltimoAviso()).
     private String construirNotaEntregaPrimerAviso(Integer aguaUsuarioId) {
         List<AvisoAdeudoEntity> anteriores = avisoAdeudoRepository
-                .findByWaterUser_AguaUsuarioIdAndEstatusOrderByFolioNotificacionDesc(aguaUsuarioId, 1);
+                .findNoCanceladasPorUsuario(aguaUsuarioId);
         AvisoAdeudoEntity primero = anteriores.stream()
                 .filter(a -> "PRIMERO".equalsIgnoreCase(a.getTipoAviso()) && a.getFechaEntrega() != null)
                 .findFirst()
@@ -1144,7 +1466,19 @@ public class AvisoAdeudoService {
         if (primero == null) {
             return null;
         }
+        return notaDePrimerAviso(primero);
+    }
 
+    // Igual que construirNotaEntregaPrimerAviso(), para una persona sin
+    // usuario: el Primer aviso se ubica por su folio (folioAvisoOrigen).
+    private String construirNotaDesdeOrigen(Integer folioPrimero) {
+        if (folioPrimero == null) return null;
+        return avisoAdeudoRepository.findByFolioNotificacion(folioPrimero).stream()
+                .filter(x -> "PRIMERO".equalsIgnoreCase(x.getTipoAviso()) && x.getFechaEntrega() != null)
+                .findFirst().map(this::notaDePrimerAviso).orElse(null);
+    }
+
+    private String notaDePrimerAviso(AvisoAdeudoEntity primero) {
         String fechaTexto = primero.getFechaEntrega().toLocalDate().format(FORMATO_FECHA);
         String comoSeEntrego;
         String tipoEntrega = primero.getTipoEntrega();

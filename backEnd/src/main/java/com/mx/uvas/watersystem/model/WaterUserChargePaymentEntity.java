@@ -42,4 +42,11 @@ public class WaterUserChargePaymentEntity implements Serializable {
     @JoinColumn(name = "recibo_id")
     private WaterReceiptEntity waterReceipt;
 
+    // Línea concreta del recibo (agua_recibo_pago) con la que se liquidó
+    // este cargo -- para saber exactamente con cuál se pagó. Null en abonos
+    // anteriores a este campo o registrados desde Cargos del usuario.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "recibo_pago_id")
+    private WaterReceiptPaymentEntity waterReceiptPayment;
+
 }

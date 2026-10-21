@@ -201,20 +201,21 @@ export class ReceiptComponent implements OnInit {
   exportExcel(): void {
     const filas: (string | number)[][] = [[
       'Folio', 'Fecha', 'N° Usuario', 'Usuario', 'Concepto recibo', 'Observaciones', 'Total recibo',
-      'Concepto pago', 'Año', 'Tipo pago', 'Monto recibido', 'Monto aplicado'
+      'Concepto pago', 'Año', 'Tipo pago', 'Monto recibido', 'Monto aplicado', 'Cargos liquidados'
     ]];
     this.dataSource.filteredData.forEach(r => {
       const base = [
         r.noFolio, this.formatearFecha(r.fecha), r.waterUser?.noUsuario ?? '', this.nombreCompleto(r),
         r.concepto ?? '', r.observaciones ?? '', r.total ?? ''
       ];
+      const cargos = (r.cargosAplicados || []).map(c => `${c.descripcion} (${c.montoAplicado})`).join(' | ');
       const lineas = this.lineasDe(r);
       if (lineas.length === 0) {
-        filas.push([...base, '', '', '', '', '']);
+        filas.push([...base, '', '', '', '', '', cargos]);
       } else {
         lineas.forEach(p => filas.push([
           ...base, p.concepto ?? '', p.anio ?? '', this.nombreTipoPago(p.tipoPagoId),
-          p.montoRecibido ?? '', p.montoAplicado ?? ''
+          p.montoRecibido ?? '', p.montoAplicado ?? '', cargos
         ]));
       }
     });

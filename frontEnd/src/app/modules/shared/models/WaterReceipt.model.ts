@@ -12,7 +12,18 @@ export interface WaterReceiptModel {
   tieneToma: boolean;
   email: string;
   waterUser: WaterUserModel;
-  waterReceiptPayment:WaterReceiptPaymentModel[]
+  waterReceiptPayment:WaterReceiptPaymentModel[];
+  // A qué cargos (Aviso, Mantenimiento, Multa...) se aplicó este recibo.
+  cargosAplicados?: CargoAplicadoModel[];
+  // Convenio al que se ligó el recibo (si aplica).
+  aguaConvenioId?: number;
+}
+
+export interface CargoAplicadoModel {
+  aguaUsuarioCargoId: number;
+  concepto?: string;
+  descripcion?: string;
+  montoAplicado: number;
 }
 
 export interface WaterReceiptPaymentModel {
@@ -23,4 +34,6 @@ export interface WaterReceiptPaymentModel {
   anio: number;
   fechaPago: string;
   tipoPagoId?: number;
+  cargoALiquidarId?: number;
+  cargoDescripcion?: string;
 }

@@ -33,7 +33,9 @@ public class AvisoAdeudoMapper {
             dto.setNoUsuario(entity.getWaterUser().getNoUsuario());
         }
 
-        dto.setCancelada(entity.getEstatus() != null && entity.getEstatus() == 0);
+        dto.setCancelada(entity.estaCancelada());
+        dto.setDiaPresentacionPendiente(Boolean.TRUE.equals(entity.getDiaPresentacionPendiente()));
+        dto.setEstadoCarta(entity.getEstadoCarta() != null ? entity.getEstadoCarta().name() : null);
         dto.setComentarioCancela(entity.getComentarioCancela());
         dto.setEntregado(entity.getFechaEntrega() != null);
         dto.setFechaEntrega(entity.getFechaEntrega());
@@ -52,6 +54,8 @@ public class AvisoAdeudoMapper {
         dto.setFolioReciboVinculado(entity.getFolioReciboVinculado());
         dto.setFolioConvenioVinculado(entity.getFolioConvenioVinculado());
         dto.setFechaCompromiso(entity.getFechaCompromiso());
+        dto.setAguaConvenioId(entity.getAguaConvenioId());
+        dto.setFolioAvisoOrigen(entity.getFolioAvisoOrigen());
         return dto;
     }
 

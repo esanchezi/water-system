@@ -18,10 +18,50 @@ export class ConvenioListComponent implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
   public dialog = inject(MatDialog);
 
-  displayColumns: string[] = ['noFolio', 'fechaStr', 'noUsuario', 'nombreUsuario', 'motivo', 'adeudo', 'fechaCompromisoPagoStr', 'montoCondonadoTotal', 'estatusConvenio'];
+  displayColumns: string[] = ['noFolio', 'fechaStr', 'noUsuario', 'nombreUsuario', 'motivo', 'adeudo', 'fechaCompromisoPagoStr', 'montoCondonadoTotal', 'origen', 'seguimiento', 'estatusConvenio'];
   dataSource = new MatTableDataSource<WaterAgreementModel>();
 
   @ViewChild(MatPaginator) paginator!: MatPaginator;
+
+  // Filtro por seguimiento ('' = todos).
+  filtroSeguimiento = '';
+  private todos: WaterAgreementModel[] = [];
+  opcionesSeguimiento = [
+    { valor: 'INCUMPLIDO', etiqueta: 'Incumplido (venció sin recibos)' },
+    { valor: 'PAGO_TARDIO', etiqueta: 'Pagó tarde' },
+    { valor: 'PAGO_EN_PLAZO', etiqueta: 'Pagó en plazo' },
+    { valor: 'VIGENTE', etiqueta: 'Vigente' },
+    { valor: 'SIN_COMPROMISO', etiqueta: 'Sin fecha comprometida' }
+  ];
+
+  etiquetaSeguimiento(estado?: string): string {
+    return this.opcionesSeguimiento.find(o => o.valor === estado)?.etiqueta ?? '';
+  }
+
+  colorSeguimiento(estado?: string): string {
+    switch (estado) {
+      case 'INCUMPLIDO': return '#c62828';
+      case 'PAGO_TARDIO': return '#e65100';
+      case 'PAGO_EN_PLAZO': return '#2e7d32';
+      case 'VIGENTE': return '#1565c0';
+      default: return '#616161';
+    }
+  }
+
+  aplicarFiltro(): void {
+    const lista = this.filtroSeguimiento
+      ? this.todos.filter(c => c.estadoSeguimiento === this.filtroSeguimiento)
+      : this.todos;
+    this.dataSource = new MatTableDataSource<WaterAgreementModel>(lista);
+    this.dataSource.paginator = this.paginator;
+  }
+
+  textoRecibos(c: WaterAgreementModel): string {
+    const r = c.recibosPosteriores || [];
+    if (r.length === 0) return 'Sin recibos posteriores';
+    const ultimo = r[r.length - 1];
+    return `${r.length} recibo(s), $${(c.totalRecibosPosteriores ?? 0).toFixed(2)} · último folio ${ultimo.noFolio} (${ultimo.fecha})`;
+  }
 
   ngOnInit(): void {
     this.getAgreements();
@@ -36,9 +76,8 @@ export class ConvenioListComponent implements OnInit {
 
   private processResponse(resp: any): void {
     if (resp.metadata[0].code !== '00') return;
-    const data: WaterAgreementModel[] = resp.data;
-    this.dataSource = new MatTableDataSource<WaterAgreementModel>(data);
-    this.dataSource.paginator = this.paginator;
+    this.todos = resp.data;
+    this.aplicarFiltro();
   }
 
   openNewConvenioDialog(): void {

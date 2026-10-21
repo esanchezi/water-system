@@ -19,4 +19,7 @@ public interface IAvisoInformativoAdeudoRepository extends JpaRepository<AvisoIn
     // Historial completo de un usuario específico -- para el acordeón
     // "Cartas generadas" en su ficha.
     List<AvisoInformativoAdeudoEntity> findByWaterUser_AguaUsuarioIdAndEstatusInOrderByFolioNotificacionDesc(Integer aguaUsuarioId, List<Integer> estatuses);
+
+    // Búsqueda de una carta por su folio (el folio se repite entre tipos de carta).
+    List<AvisoInformativoAdeudoEntity> findByFolioNotificacion(Integer folioNotificacion);
 }

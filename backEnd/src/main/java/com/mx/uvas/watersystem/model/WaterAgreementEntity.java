@@ -39,6 +39,15 @@ public class WaterAgreementEntity implements Serializable {
     private Double adeudo;
     // Fecha en que el usuario se compromete a liquidar/pagar.
     private LocalDate fechaCompromisoPago;
+    // De dónde nació el convenio: "CARTA" (una carta de adeudo, ver
+    // folioAvisoOrigen/cicloFolio), "RECIBO" o "DIRECTO". Null en los
+    // convenios capturados antes de este campo.
+    private String origen;
+    private Integer folioAvisoOrigen;
+    // Ciclo de avisos (folio del Primer aviso) que este convenio pausa.
+    private Integer cicloFolio;
+    // Número de ciclo del usuario (1, 2, 3...) al que pertenece.
+    private Integer cicloNumero;
     private Integer estatus;
     private Integer userIdAdd;
     private LocalDateTime dateAdd;

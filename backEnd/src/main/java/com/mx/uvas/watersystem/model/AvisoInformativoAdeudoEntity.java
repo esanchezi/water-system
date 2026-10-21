@@ -3,6 +3,8 @@ package com.mx.uvas.watersystem.model;
 import jakarta.persistence.*;
 import lombok.*;
 
+import com.mx.uvas.watersystem.utils.enums.EstadoCarta;
+
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDate;
@@ -62,6 +64,12 @@ public class AvisoInformativoAdeudoEntity implements Serializable {
 
     @Builder.Default
     private Integer estatus = 1;
+
+    // Estado de la carta (GENERADA / ENTREGADA / CANCELADA). La cancelación
+    // YA NO usa estatus: este campo conserva la trazabilidad. Ver recalcularEstado().
+    @Enumerated(EnumType.STRING)
+    @Column(name = "estado_carta", length = 20)
+    private EstadoCarta estadoCarta;
     private Integer userIdAdd;
     private LocalDateTime dateAdd;
     private Integer userIdCancela;
@@ -83,4 +91,22 @@ public class AvisoInformativoAdeudoEntity implements Serializable {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "usuario_id", nullable = false)
     private WaterUserEntity waterUser;
+
+    public boolean estaCancelada() {
+        return estadoCarta == EstadoCarta.CANCELADA || (estatus != null && estatus == 0);
+    }
+
+    public void recalcularEstado() {
+        if (estaCancelada()) {
+            estadoCarta = EstadoCarta.CANCELADA;
+        } else {
+            estadoCarta = fechaEntrega != null ? EstadoCarta.ENTREGADA : EstadoCarta.GENERADA;
+        }
+    }
+
+    @PrePersist
+    @PreUpdate
+    void alGuardar() {
+        recalcularEstado();
+    }
 }

@@ -9,6 +9,13 @@ export interface WaterAgreementChargeModel {
   montoCondonado: number;
 }
 
+export interface ReciboConvenioModel {
+  noFolio: number;
+  fecha: string;
+  total: number;
+  dentroDePlazo: boolean;
+}
+
 export interface WaterAgreementModel {
   aguaConvenioId: number;
   noFolio: number;
@@ -21,8 +28,17 @@ export interface WaterAgreementModel {
   adeudo: number;
   fechaCompromisoPago: string;
   fechaCompromisoPagoStr: string;
+  origen?: string;
+  folioAvisoOrigen?: number;
+  cicloFolio?: number;
+  cicloNumero?: number;
   estatusConvenioId: number;
   estatusConvenio: CatalogOptionModel;
   cargos: WaterAgreementChargeModel[];
   montoCondonadoTotal: number;
+  // Seguimiento: recibos capturados después de la fecha del convenio.
+  recibosPosteriores?: ReciboConvenioModel[];
+  totalRecibosPosteriores?: number;
+  estadoSeguimiento?: 'SIN_COMPROMISO' | 'VIGENTE' | 'PAGO_EN_PLAZO' | 'PAGO_TARDIO' | 'INCUMPLIDO';
+  detalleSeguimiento?: string;
 }

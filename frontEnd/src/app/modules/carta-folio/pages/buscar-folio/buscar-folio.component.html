@@ -1,0 +1,68 @@
+<mat-card class="tarjeta">
+  <h2>Buscar folio de carta</h2>
+  <p class="hint">
+    Escribe un folio para saber a quién se le generó y si ya se entregó. Cada tipo de carta lleva su propia numeración,
+    así que un mismo folio puede aparecer en más de un tipo.
+  </p>
+  <mat-card-content>
+    <div class="fila">
+      <mat-form-field appearance="fill">
+        <mat-label>Folio</mat-label>
+        <input matInput type="number" min="1" [(ngModel)]="folio" (keyup.enter)="buscar()" placeholder="Ej. 30">
+      </mat-form-field>
+      <button mat-raised-button color="primary" (click)="buscar()" [disabled]="!folio || buscando">
+        <mat-icon>search</mat-icon> Buscar
+      </button>
+      <mat-checkbox [(ngModel)]="soloEntregadas" (change)="filtrar()">Solo entregadas</mat-checkbox>
+    </div>
+
+    <p class="hint" *ngIf="buscando">Buscando...</p>
+    <p class="hint" *ngIf="buscado && !buscando && visibles.length === 0">
+      No hay cartas {{ soloEntregadas ? 'entregadas ' : '' }}con el folio {{ folioBuscado }}.
+    </p>
+
+    <table mat-table [dataSource]="visibles" class="tabla" *ngIf="visibles.length > 0">
+      <ng-container matColumnDef="tipo">
+        <th mat-header-cell *matHeaderCellDef>Tipo de carta</th>
+        <td mat-cell *matCellDef="let c">
+          {{ c.tipo }} <span *ngIf="c.cancelada" class="cancelada">(cancelada)</span>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="folio">
+        <th mat-header-cell *matHeaderCellDef>Folio</th>
+        <td mat-cell *matCellDef="let c">{{ c.folio }}</td>
+      </ng-container>
+      <ng-container matColumnDef="usuario">
+        <th mat-header-cell *matHeaderCellDef>Usuario</th>
+        <td mat-cell *matCellDef="let c">
+          <a *ngIf="c.aguaUsuarioId" style="text-decoration: underline; cursor: pointer;" title="Ver ficha del usuario"
+             (click)="irADetalleUsuario(c.aguaUsuarioId)">{{ c.noUsuario }} - {{ c.nombre }}</a>
+          <span *ngIf="!c.aguaUsuarioId">{{ c.nombre || '(por casa)' }}</span>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="domicilio">
+        <th mat-header-cell *matHeaderCellDef>Domicilio</th>
+        <td mat-cell *matCellDef="let c">{{ c.domicilio }}</td>
+      </ng-container>
+      <ng-container matColumnDef="generada">
+        <th mat-header-cell *matHeaderCellDef>Generada</th>
+        <td mat-cell *matCellDef="let c">{{ c.fechaGenerada | date:'dd/MM/yyyy' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="entrega">
+        <th mat-header-cell *matHeaderCellDef>Entrega</th>
+        <td mat-cell *matCellDef="let c">
+          <ng-container *ngIf="c.entregada">
+            Entregada el {{ c.fechaEntrega | date:'dd/MM/yyyy' }}<br>
+            <span class="hint">{{ etiquetaEntrega(c.tipoEntrega) }}
+              <ng-container *ngIf="c.nombreReceptor"> · recibió {{ c.nombreReceptor }}</ng-container>
+              <ng-container *ngIf="c.nombreNotificador"> · notificó {{ c.nombreNotificador }}</ng-container>
+            </span>
+          </ng-container>
+          <span *ngIf="!c.entregada">Pendiente de entregar</span>
+        </td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columnas"></tr>
+      <tr mat-row *matRowDef="let row; columns: columnas"></tr>
+    </table>
+  </mat-card-content>
+</mat-card>

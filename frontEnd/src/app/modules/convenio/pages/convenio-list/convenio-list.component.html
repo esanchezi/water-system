@@ -6,6 +6,14 @@
                 <mat-icon>add</mat-icon> Nuevo convenio
             </button>
 
+            <mat-form-field appearance="outline" style="margin-left: 16px; width: 280px;">
+                <mat-label>Seguimiento</mat-label>
+                <mat-select [(ngModel)]="filtroSeguimiento" (selectionChange)="aplicarFiltro()">
+                    <mat-option value="">Todos</mat-option>
+                    <mat-option *ngFor="let o of opcionesSeguimiento" [value]="o.valor">{{ o.etiqueta }}</mat-option>
+                </mat-select>
+            </mat-form-field>
+
             <table mat-table [dataSource]="dataSource" class="mat-cell">
                 <ng-container matColumnDef="noFolio">
                     <th mat-header-cell *matHeaderCellDef>Folio</th>
@@ -38,6 +46,23 @@
                 <ng-container matColumnDef="montoCondonadoTotal">
                     <th mat-header-cell *matHeaderCellDef>Monto condonado</th>
                     <td mat-cell *matCellDef="let element">{{element.montoCondonadoTotal | currency}}</td>
+                </ng-container>
+                <ng-container matColumnDef="origen">
+                    <th mat-header-cell *matHeaderCellDef> Origen</th>
+                    <td mat-cell *matCellDef="let element">
+                        <ng-container *ngIf="element.origen === 'CARTA'">Carta folio {{ element.folioAvisoOrigen }} (ciclo {{ element.cicloNumero || element.cicloFolio }})</ng-container>
+                        <ng-container *ngIf="element.origen === 'RECIBO'">Recibo (acuerdo al cobrar)</ng-container>
+                        <ng-container *ngIf="element.origen && element.origen !== 'CARTA' && element.origen !== 'RECIBO'">{{ element.origen }}</ng-container>
+                    </td>
+                </ng-container>
+                <ng-container matColumnDef="seguimiento">
+                    <th mat-header-cell *matHeaderCellDef> Seguimiento</th>
+                    <td mat-cell *matCellDef="let element">
+                        <b [style.color]="colorSeguimiento(element.estadoSeguimiento)" [title]="element.detalleSeguimiento">
+                            {{ etiquetaSeguimiento(element.estadoSeguimiento) }}
+                        </b>
+                        <div style="font-size: 0.85em; opacity: 0.8;">{{ textoRecibos(element) }}</div>
+                    </td>
                 </ng-container>
                 <ng-container matColumnDef="estatusConvenio">
                     <th mat-header-cell *matHeaderCellDef>Estatus</th>

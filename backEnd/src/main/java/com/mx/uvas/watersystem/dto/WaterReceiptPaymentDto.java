@@ -28,4 +28,6 @@ public class WaterReceiptPaymentDto implements Serializable {
     // conciliarCargosLiquidados()). Opcional: null si este pago no liquida
     // ningún cargo formal.
     private Integer cargoALiquidarId;
+    // Solo lectura: descripción del cargo que liquidó esta línea (ver cargoALiquidarId).
+    private String cargoDescripcion;
 }

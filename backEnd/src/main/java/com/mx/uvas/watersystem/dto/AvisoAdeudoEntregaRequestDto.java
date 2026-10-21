@@ -3,6 +3,7 @@ package com.mx.uvas.watersystem.dto;
 import lombok.Data;
 
 import java.io.Serializable;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 // Datos de la sección "RAZÓN DE NOTIFICACIÓN" de la carta física, capturados
@@ -28,4 +29,8 @@ public class AvisoAdeudoEntregaRequestDto implements Serializable {
     // Opcional -- si no se manda, se usa la fecha/hora del servidor al
     // momento de registrar la entrega.
     private LocalDateTime fechaEntrega;
+    // Día real en que debe presentarse en el Comité (la carta se imprimió
+    // solo con el mes). Se captura al entregar; si viene, cierra el "día por
+    // definir" de la carta.
+    private LocalDate fechaPresentacion;
 }
