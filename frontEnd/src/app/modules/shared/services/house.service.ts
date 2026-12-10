@@ -18,6 +18,11 @@ export class HouseService {
     return this.http.get(`${this.baseUrl}/${casaId}`);
   }
 
+  // Adeudo de luz de la casa (suma de sus usuarios, sin los que estan en baja).
+  getAdeudoCasa(casaId: number): Observable<any> {
+    return this.http.get<any>(`${environment.apiUrl}/casaAdeudo/${casaId}`);
+  }
+
   addHouse(house: Partial<WaterHouseModel>): Observable<WaterHouseModel> {
     return this.http.post<WaterHouseModel>(`${this.baseUrl}/`, house);
   }

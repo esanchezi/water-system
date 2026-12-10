@@ -3,6 +3,22 @@
     <button mat-stroked-button color="primary" (click)="volverACasas(false)"><mat-icon>arrow_back</mat-icon> Volver a Casas</button>
     <button mat-stroked-button color="primary" (click)="volverACasas(true)"><mat-icon>map</mat-icon> Volver al mapa</button>
   </div>
+  <!-- Encabezado: adeudo de luz de la casa (verde al corriente, rojo con adeudo) -->
+  <div *ngIf="adeudoCasa" [style.background]="adeudoCasa.alCorriente ? '#e8f5e9' : '#ffebee'"
+       [style.border-left]="'6px solid ' + (adeudoCasa.alCorriente ? '#2e7d32' : '#d32f2f')"
+       style="border-radius:8px;padding:10px 16px;margin:8px 0;display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+    <mat-icon [style.color]="adeudoCasa.alCorriente ? '#2e7d32' : '#d32f2f'">{{ adeudoCasa.alCorriente ? 'check_circle' : 'warning' }}</mat-icon>
+    <strong [style.color]="adeudoCasa.alCorriente ? '#2e7d32' : '#d32f2f'" style="font-size:1.1em">
+      {{ adeudoCasa.alCorriente ? 'Al corriente' : 'Adeudo de luz: $' + (adeudoCasa.adeudoTotal | number:'1.2-2') }}
+    </strong>
+    <ng-container *ngFor="let u of adeudoCasa.usuarios">
+      <span *ngIf="u.adeudoTotal > 0 && !u.baja" style="color:#b71c1c">
+        N° {{ u.noUsuario }} {{ u.nombre }}: ${{ u.adeudoTotal | number:'1.2-2' }}
+      </span>
+    </ng-container>
+    <span *ngIf="!adeudoCasa.usuarios.length" style="opacity:.7">Sin usuarios registrados</span>
+  </div>
+
   <mat-card>
     <mat-card-content>
       <app-house-form 

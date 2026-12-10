@@ -44,6 +44,7 @@ export class HouseDetailsComponent implements OnInit, OnChanges {
       this.fotosCasa = [];
       this.configurarMapa();
       this.inicializarUsuarios();
+      this.cargarAdeudoCasa();
       // El mapa ya existe (pestaña Detalle): se aplica la vista de la nueva casa.
       if (this.panorama) {
         if (this.waterHouse.svPano) this.abrirVistaGuardada(); else this.panorama.setVisible(false);
@@ -246,6 +247,7 @@ export class HouseDetailsComponent implements OnInit, OnChanges {
       }
       this.configurarMapa();
       this.inicializarUsuarios();
+      this.cargarAdeudoCasa();
     });
 
     this.catalogService.getOptionsByClave('NEGOCIO').subscribe({
@@ -385,6 +387,19 @@ export class HouseDetailsComponent implements OnInit, OnChanges {
       google.maps.event.trigger(m, 'resize');
       m.setCenter(this.markerPosition);
     }, 150);
+  }
+
+  // ---- Adeudo de la casa (encabezado) ----
+  adeudoCasa: { adeudoTotal: number; alCorriente: boolean; usuarios: any[] } | null = null;
+
+  private cargarAdeudoCasa(): void {
+    this.adeudoCasa = null;
+    const id = this.waterHouse?.casaId;
+    if (!id) return;
+    this.houseService.getAdeudoCasa(id).subscribe({
+      next: (r: any) => this.adeudoCasa = r?.data?.[0] || null,
+      error: (e: any) => console.error('No se pudo consultar el adeudo de la casa', e)
+    });
   }
 
   private configurarMapa(): void {
