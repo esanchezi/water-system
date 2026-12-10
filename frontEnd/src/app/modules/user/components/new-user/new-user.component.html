@@ -1,5 +1,5 @@
 <h2 mat-dialog-title>{{ esConversionPreregistro ? 'Convertir preregistro en usuario' : (esCopia ? 'Nuevo usuario (copiado)' : 'Agregar nuevo usuario') }}</h2>
-<p *ngIf="esCopia" class="hint-copia">Se copiaron los datos personales y el domicilio. Captura el nuevo N° Usuario, la Cuota y, si aplica, las Observaciones.</p>
+<p *ngIf="esCopia" class="hint-copia">Se copiaron los datos personales y el domicilio. Revisa el N° Usuario sugerido, captura la Cuota y, si aplica, las Observaciones.</p>
 <p *ngIf="esConversionPreregistro" class="hint-copia">Se prellenó el nombre capturado en el preregistro. Completa el resto de los datos; al guardar, esta casa y el preregistro quedan enlazados automáticamente al usuario nuevo.</p>
 
 <mat-dialog-content>
@@ -23,7 +23,7 @@
           </mat-form-field>
           <mat-form-field appearance="outline" class="full-width">
             <mat-label>Apellido Materno</mat-label>
-            <input matInput formControlName="apm" required />
+            <input matInput formControlName="apm" />
           </mat-form-field>
           <mat-form-field appearance="outline" class="full-width">
             <mat-label>Email</mat-label>
@@ -53,7 +53,7 @@
           </mat-form-field>
           <mat-form-field appearance="outline" class="full-width">
             <mat-label>Número</mat-label>
-            <input matInput formControlName="numero" required />
+            <input matInput formControlName="numero" />
           </mat-form-field>
           <mat-form-field appearance="outline" class="full-width">
             <mat-label>Referencia</mat-label>
@@ -73,6 +73,10 @@
             <mat-label>N° Usuario</mat-label>
             <input matInput formControlName="noUsuario" required />
           </mat-form-field>
+          <mat-checkbox [checked]="conCorte" (change)="onCorteChange($event.checked)"
+                        matTooltip="Asigna el siguiente N de usuario de 10001 en adelante y estatus de Comite corte">
+            Usuario con corte (N° 10001+)
+          </mat-checkbox>
           <mat-form-field appearance="outline" class="full-width">
             <mat-label>Alias (opcional)</mat-label>
             <input matInput placeholder="ej. Compadre, El Güero..." formControlName="alias" />

@@ -1,4 +1,4 @@
-import { Component, OnInit, ViewChild, inject } from '@angular/core';
+import { Component, NgZone, OnInit, ViewChild, inject } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { MatPaginator } from '@angular/material/paginator';
 import { MatTableDataSource } from '@angular/material/table';
@@ -40,6 +40,10 @@ import { RenunciaTemporalReconexionDialogComponent } from '../renuncia-temporal-
 import { AvisoBombaService } from 'src/app/modules/shared/services/aviso-bomba.service';
 import { AvisoPadronService } from 'src/app/modules/shared/services/aviso-padron.service';
 import { AvisoMedidorService } from 'src/app/modules/shared/services/aviso-medidor.service';
+import { WaterEgresoService } from 'src/app/modules/shared/services/water-egreso.service';
+import { MOTIVOS_EGRESO_USUARIO, WaterEgresoRelacionadoModel } from 'src/app/modules/shared/models/WaterEgresoGasto.model';
+import { AvisoGeneralService } from 'src/app/modules/shared/services/aviso-general.service';
+import { AvisoComiteService } from 'src/app/modules/shared/services/aviso-comite.service';
 import { AvisoInformativoAdeudoService } from 'src/app/modules/shared/services/aviso-informativo-adeudo.service';
 import { TIPOS_ENTREGA_ADEUDO } from 'src/app/modules/shared/models/AvisoAdeudo.model';
 import Swal from 'sweetalert2';
@@ -61,6 +65,7 @@ interface CartaGeneradaRow {
   fechaEntrega?: string;
   tipoEntrega?: string;
   cancelado?: boolean;
+  atencion?: string;
 }
 
 @Component({
@@ -86,9 +91,37 @@ export class DetailsUserComponent implements OnInit {
   private readonly groupService     = inject(GroupService);
   private readonly annualPaymentService = inject(WaterUserAnnualPaymentService);
   private readonly avisoAdeudoService = inject(AvisoAdeudoService);
+  private readonly avisoGeneralService = inject(AvisoGeneralService);
+  private readonly waterEgresoService = inject(WaterEgresoService);
+
+  // Egresos ligados a este usuario (ej. corte pagado a Brandy): se cargan al abrir el panel.
+  egresosRelacionados: WaterEgresoRelacionadoModel[] = [];
+  cargandoEgresosRel = false;
+
+  cargarEgresosRelacionados(): void {
+    const id = this.usuario?.aguaUsuarioId;
+    if (!id) return;
+    this.cargandoEgresosRel = true;
+    this.waterEgresoService.getRelacionados({ aguaUsuarioId: id }).subscribe({
+      next: (resp: any) => { this.egresosRelacionados = resp?.data || []; this.cargandoEgresosRel = false; },
+      error: (e: any) => { console.error(e); this.cargandoEgresosRel = false; }
+    });
+  }
+
+  motivoEgresoLabel(m?: string): string {
+    return MOTIVOS_EGRESO_USUARIO.find(x => x.value === m)?.label || (m || '');
+  }
+
+  montoEgresoDeEsteUsuario(f: WaterEgresoRelacionadoModel): number | null {
+    const u = f.usuarios.find(x => x.aguaUsuarioId === this.usuario?.aguaUsuarioId);
+    return u?.monto ?? null;
+  }
+  // Alertas de la ficha (misma casa / avisos pendientes) -- se muestran en banner.
+  alertasFicha: string[] = [];
   private readonly avisoBombaService = inject(AvisoBombaService);
   private readonly avisoPadronService = inject(AvisoPadronService);
   private readonly avisoMedidorService = inject(AvisoMedidorService);
+  private readonly avisoComiteService = inject(AvisoComiteService);
   private readonly avisoInformativoAdeudoService = inject(AvisoInformativoAdeudoService);
   private readonly valorGeneralService = inject(ValorGeneralService);
   private readonly renunciaTemporalService = inject(RenunciaTemporalService);
@@ -131,7 +164,7 @@ export class DetailsUserComponent implements OnInit {
   // ligados directamente a este usuario, ver getCartasGeneradas().
   dataSourceCartas = new MatTableDataSource<CartaGeneradaRow>();
   cargandoCartas = false;
-  cartasColumns: string[] = ['tipo', 'folioNotificacion', 'dateAdd', 'adeudoTotal', 'fechaPresentacion', 'entrega'];
+  cartasColumns: string[] = ['tipo', 'folioNotificacion', 'dateAdd', 'adeudoTotal', 'fechaPresentacion', 'entrega', 'atencion'];
   private readonly tiposEntregaCartas = TIPOS_ENTREGA_ADEUDO;
 
   usuario!: WaterUserModel;
@@ -419,7 +452,54 @@ export class DetailsUserComponent implements OnInit {
       : this.calles;
   }
 
+  // ---- Vista de calle (Street View) de la casa ----
+  enVistaCalle = false;
+  private panorama?: google.maps.StreetViewPanorama;
+  private readonly zone = inject(NgZone);
+
+  onMapInit(map: google.maps.Map): void {
+    this.panorama = map.getStreetView();
+    this.panorama.addListener('visible_changed', () => {
+      this.zone.run(() => { this.enVistaCalle = !!this.panorama?.getVisible(); });
+    });
+    if (this.casaSeleccionada?.svPano) this.abrirVistaGuardada();
+  }
+
+  abrirVistaGuardada(): void {
+    const h = this.casaSeleccionada;
+    if (!this.panorama || !h?.svPano) return;
+    this.panorama.setPano(h.svPano);
+    this.panorama.setPov({ heading: h.svHeading ?? 0, pitch: h.svPitch ?? 0 });
+    this.panorama.setZoom(h.svZoom ?? 1);
+    this.panorama.setVisible(true);
+  }
+
+  // Pone el marcador ~12 m al frente de la camara (hacia donde se ve).
+  marcarCasaEnVista(): void {
+    const pos = this.panorama?.getPosition();
+    if (!pos || !this.panorama) return;
+    const dist = 12, R = 6378137;
+    const br = (this.panorama.getPov().heading || 0) * Math.PI / 180;
+    const lat1 = pos.lat() * Math.PI / 180, lng1 = pos.lng() * Math.PI / 180;
+    const lat2 = Math.asin(Math.sin(lat1) * Math.cos(dist / R) + Math.cos(lat1) * Math.sin(dist / R) * Math.cos(br));
+    const lng2 = lng1 + Math.atan2(Math.sin(br) * Math.sin(dist / R) * Math.cos(lat1), Math.cos(dist / R) - Math.sin(lat1) * Math.sin(lat2));
+    this.mapMarker = { lat: lat2 * 180 / Math.PI, lng: lng2 * 180 / Math.PI };
+    this.ubicacionModificada = true;
+  }
+
+  guardarVistaCalle(): void {
+    if (!this.casaSeleccionada || !this.panorama) return;
+    const pov = this.panorama.getPov();
+    this.guardarUbicacion({
+      svPano: this.panorama.getPano(),
+      svHeading: pov.heading,
+      svPitch: pov.pitch,
+      svZoom: this.panorama.getZoom()
+    });
+  }
+
   private selectCasa(house: WaterHouseModel | null): void {
+    this.panorama?.setVisible(false);
     this.casaSeleccionada = house;
     const coords = (house?.lat && house?.lng) ? { lat: house.lat, lng: house.lng } : this.DEFAULT_COORDS;
     this.mapCenter = coords;
@@ -458,9 +538,10 @@ export class DetailsUserComponent implements OnInit {
     this.ubicacionModificada = true;
   }
 
-  guardarUbicacion(): void {
+  guardarUbicacion(extra: any = {}): void {
     if (!this.casaSeleccionada) return;
     const data = {
+      ...extra,
       casaNo:       this.casaSeleccionada.casaNo,
       nombre:       this.casaSeleccionada.nombre,
       observaciones: this.casaSeleccionada.observaciones,
@@ -482,7 +563,8 @@ export class DetailsUserComponent implements OnInit {
           }
         }
         this.ubicacionModificada = false;
-        Swal.fire({ icon: 'success', title: 'Ubicación actualizada', confirmButtonText: 'Aceptar' });
+        if (this.casaSeleccionada) Object.assign(this.casaSeleccionada, extra);
+        Swal.fire({ icon: 'success', title: extra.svPano ? 'Vista guardada' : 'Ubicación actualizada', confirmButtonText: 'Aceptar' });
       },
       error: () => Swal.fire({ icon: 'error', title: 'Error', text: 'Ocurrió un problema al guardar la ubicación.', confirmButtonText: 'Cerrar' })
     });
@@ -914,6 +996,7 @@ export class DetailsUserComponent implements OnInit {
         this.usuario = u;
         this.person = { personaId: u.personaId, nombre: u.nombre, nombre2: u.nombre2, app: u.app, apm: u.apm };
         this.revisarAvisosAdeudoPendientes(u.aguaUsuarioId, u.noUsuario);
+        this.cargarAlertasFicha(u.aguaUsuarioId);
         // Se carga aqui (no solo al abrir el panel "Cargos / Multas") para
         // poder mostrar el aviso de saldo pendiente arriba en la ficha
         // apenas se abre, sin que la usuaria tenga que entrar al panel para
@@ -955,6 +1038,68 @@ export class DetailsUserComponent implements OnInit {
         this.syncDomicilio();
       },
       error: (e: any) => console.error('Error al cargar usuario', e)
+    });
+  }
+
+  // Alertas al entrar a la ficha: (a) otro usuario de la misma casa con
+  // adeudo, (b) aviso general pendiente de entregar (en especial el de
+  // interés) y (c) persona reportada (preregistro) de la casa sin dar de alta.
+  // Se muestran en banner fijo y además en un Swal que espera a que no haya
+  // otro Swal abierto (para no empalmarse con las alertas de cartas/notas).
+  // Regresa a la pantalla anterior; si la ficha se abrió en pestaña nueva
+  // del navegador (sin historial), va al listado de usuarios.
+  volver(): void {
+    if (window.history.length > 1) {
+      window.history.back();
+    } else {
+      this.irAUsuarios();
+    }
+  }
+
+  irAUsuarios(): void {
+    this.router.navigate(['dashboard/user']);
+  }
+
+  private cargarAlertasFicha(aguaUsuarioId: number): void {
+    this.alertasFicha = [];
+    if (!aguaUsuarioId) return;
+    forkJoin({
+      casa: this.avisoGeneralService.alertasCasa(aguaUsuarioId),
+      avisos: this.avisoGeneralService.porUsuario(aguaUsuarioId)
+    }).subscribe({
+      next: ({ casa, avisos }: any) => {
+        const msgs: string[] = [];
+        const c = casa?.data?.[0];
+        for (const x of (c?.usuariosConAdeudo || [])) {
+          msgs.push(`Usuario ${x.noUsuario} de la misma casa (${x.nombre}) tiene adeudo: $${Number(x.adeudoTotal).toFixed(2)}`);
+        }
+        for (const a of (avisos?.data || [])) {
+          if (a.enterado || a.estado === 'CERRADO') continue;
+          const esInteres = /inter[eé]s/i.test(`${a.tituloAviso || ''} ${a.asuntoAviso || ''}`);
+          msgs.push(esInteres
+            ? `Pendiente de entregar el aviso de interés: ${a.tituloAviso}`
+            : `Pendiente de entregar aviso general: ${a.tituloAviso}`);
+        }
+        for (const p of (c?.preregistrosPendientes || [])) {
+          msgs.push(`Persona reportada sin dar de alta en esta casa: ${p.nombre}${p.telefono ? ' (' + p.telefono + ')' : ''}`);
+        }
+        this.alertasFicha = msgs;
+        if (msgs.length) this.mostrarAlertasFicha(msgs, 0);
+      },
+      error: (e: any) => console.error('Error al consultar alertas de la ficha', e)
+    });
+  }
+
+  private mostrarAlertasFicha(msgs: string[], intentos: number): void {
+    if (Swal.isVisible()) {
+      if (intentos < 120) setTimeout(() => this.mostrarAlertasFicha(msgs, intentos + 1), 1000);
+      return;
+    }
+    Swal.fire({
+      icon: 'info',
+      title: 'Pendientes de este usuario/casa',
+      html: `<ul style="text-align:left">${msgs.map(m => `<li>${m}</li>`).join('')}</ul>`,
+      confirmButtonText: 'Entendido'
     });
   }
 
@@ -1084,6 +1229,20 @@ export class DetailsUserComponent implements OnInit {
     });
   }
 
+  // Cobro/atención de una carta de adeudo (pagada, convenio, pendiente...).
+  textoAtencionCarta(a: any): string {
+    if (a.cancelada) return 'Cancelada';
+    if (!a.entregado) return '—';
+    if (!a.atendido) return 'Pendiente de cobro';
+    const base: Record<string, string> = { PAGADO: 'Pagado', CONDONADO: 'Condonado', CONVENIO: 'Convenio', OTRO: 'Otro' };
+    let t = base[a.resultadoAtencion] || a.resultadoAtencion || 'Atendida';
+    if (a.folioReciboVinculado) t += ` (recibo ${a.folioReciboVinculado})`;
+    if (a.folioConvenioVinculado) t += ` (convenio ${a.folioConvenioVinculado})`;
+    if (a.resultadoAtencion === 'CONVENIO' && a.fechaCompromiso) t += ` -- compromiso ${String(a.fechaCompromiso).slice(0, 10)}`;
+    if (a.comentarioAtencion) t += ` · ${a.comentarioAtencion}`;
+    return t;
+  }
+
   // --- Cartas generadas (unifica los 4 módulos ligados a este usuario) ---
   // AvisoResponsablePago queda fuera a propósito: está ligado a casaId, no
   // a aguaUsuarioId, y ya tiene su propio acordeón en house-details.
@@ -1096,7 +1255,8 @@ export class DetailsUserComponent implements OnInit {
       bomba: this.avisoBombaService.getPorUsuario(this.usuario.aguaUsuarioId),
       padron: this.avisoPadronService.getPorUsuario(this.usuario.aguaUsuarioId),
       informativo: this.avisoInformativoAdeudoService.getPorUsuario(this.usuario.aguaUsuarioId),
-      medidor: this.avisoMedidorService.getPorUsuario(this.usuario.aguaUsuarioId)
+      medidor: this.avisoMedidorService.getPorUsuario(this.usuario.aguaUsuarioId),
+      comite: this.avisoComiteService.getPorUsuario(this.usuario.aguaUsuarioId)
     }).subscribe({
       next: (resp: any) => {
         this.cargandoCartas = false;
@@ -1111,7 +1271,8 @@ export class DetailsUserComponent implements OnInit {
           entregado: a.entregado,
           fechaEntrega: a.fechaEntrega,
           tipoEntrega: a.tipoEntrega,
-          cancelado: a.cancelada
+          cancelado: a.cancelada,
+          atencion: this.textoAtencionCarta(a)
         }));
 
         (resp.informativo?.data || []).forEach((a: any) => filas.push({
@@ -1160,6 +1321,22 @@ export class DetailsUserComponent implements OnInit {
           fechaEntrega: a.fechaEntrega,
           tipoEntrega: a.tipoEntrega,
           cancelado: a.cancelado
+        }));
+
+        (resp.comite?.data || []).forEach((a: any) => filas.push({
+          tipo: 'Aviso del Comité' + (a.asunto ? ` (${a.asunto})` : ''),
+          folioNotificacion: a.folioNotificacion,
+          dateAdd: a.dateAdd,
+          adeudoTotal: undefined,
+          fechaPresentacion: a.fechaLimite,
+          entregado: a.entregado,
+          fechaEntrega: a.fechaEntrega,
+          tipoEntrega: a.tipoEntrega,
+          cancelado: a.cancelado,
+          atencion: a.resultado === 'CUMPLIO' ? 'Cumplió'
+            : a.resultado === 'NO_CUMPLIO' ? 'No cumplió (procede corte o lo que aplique)'
+            : a.resultado === 'OTRO' ? 'Otro'
+            : (a.cancelado ? 'Cancelada' : (a.entregado ? (a.plazoVencido ? 'Plazo vencido -- sin resultado' : 'Pendiente de seguimiento') : '—'))
         }));
 
         filas.sort((a, b) => (b.dateAdd || '').localeCompare(a.dateAdd || ''));

@@ -83,9 +83,16 @@ export class UserComponent implements OnInit{
             (zonaCalleFiltro == null || data.seccionTextoId == null || data.seccionTextoId === zonaCalleFiltro));
 
       // Mismo caso para el número de casa: casaNo (catálogo) o numeroTexto (domicilio libre).
-      const matchCasa = !searchTerms.casaNo ||
-        casaNo.includes(searchTerms.casaNo) ||
-        numeroTexto.includes(searchTerms.casaNo);
+      // También busca por nombre de la casa y por "N°-lado" (ej. 2-D).
+      const casaNombre = data.casa?.toLowerCase() || '';
+      const casaConLado = data.casaNo != null
+        ? `${data.casaNo}${data.casaLado ? '-' + data.casaLado : ''}`.toLowerCase() : '';
+      const termCasa = (searchTerms.casaNo || '').toLowerCase();
+      const matchCasa = !termCasa ||
+        casaNo.includes(termCasa) ||
+        numeroTexto.toLowerCase().includes(termCasa) ||
+        casaNombre.includes(termCasa) ||
+        casaConLado.includes(termCasa);
 
       // Sección se filtra por la calle asignada en el catálogo (calleId ->
       // zonaId) O, si el usuario no tiene casa asignada, por el texto libre
@@ -169,6 +176,23 @@ export class UserComponent implements OnInit{
         this.openSnackBar("Error al guardar categoria","Error")
       }
     });
+  }
+
+  get hayFiltros(): boolean {
+    return !!(this.nombreFiltro || this.aliasFiltro || this.noUserFiltro || this.casaNoFiltro ||
+      this.calleIdFiltro != null || this.seccionIdFiltro != null);
+  }
+
+  limpiarFiltros(): void {
+    this.nombreFiltro = '';
+    this.aliasFiltro = '';
+    this.noUserFiltro = '';
+    this.casaNoFiltro = '';
+    this.calleIdFiltro = null;
+    this.calleNombreFiltro = '';
+    this.seccionIdFiltro = null;
+    this.calles = this.todasLasCalles;
+    this.aplicarFiltro();
   }
 
   aplicarFiltro() {

@@ -31,7 +31,7 @@ export class AvisoInformativoAdeudoEntregaDialogComponent implements OnInit {
   fechaEntrega = new Date().toISOString().substring(0, 10);
   nombreReceptor = '';
   parentescoReceptor = '';
-  nombreNotificador = '';
+  nombreNotificador = 'Elizabeth Sánchez';
   nombreTestigo1 = '';
   nombreTestigo2 = '';
   comentarioEntrega = '';

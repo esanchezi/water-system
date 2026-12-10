@@ -1,3 +1,6 @@
+<mat-tab-group class="tabs-pro" [(selectedIndex)]="pestana" animationDuration="0ms" mat-stretch-tabs="false">
+<mat-tab>
+<ng-template mat-tab-label><span class="tab-label"><mat-icon>home_work</mat-icon>Casas</span></ng-template>
 <mat-card>
   <h2 class="alinear">Casas</h2>
   <mat-card-header>
@@ -35,12 +38,26 @@
       </mat-form-field>
     </div>
     <div>
+        <mat-form-field appearance="fill" style="width:110px">
+          <mat-label>N° casa</mat-label>
+          <input matInput type="number" min="0" (keyup)="applyCasaNoFilter($event)" (input)="applyCasaNoFilter($event)" placeholder="N°">
+        </mat-form-field>
+    </div>
+    <div>
         <mat-form-field appearance="fill">
           <mat-label>Nombre</mat-label>
           <input matInput (keyup)="applyNombreFilter($event)" placeholder="Nombre">
         </mat-form-field>
     </div>
     <div class="actions">
+    <button mat-stroked-button color="primary" (click)="toggleTodas()" style="margin-right:8px;"
+            title="Muestra u oculta los usuarios de todas las casas de la lista">
+        <mat-icon>groups</mat-icon> {{ todasExpandidas ? 'Ocultar usuarios' : 'Ver usuarios de todas' }}
+    </button>
+    <button mat-stroked-button color="primary" (click)="pestana = 1" style="margin-right:8px;"
+            title="Mapa de casas: rojo las que deben, verde las que van al corriente">
+        <mat-icon>map</mat-icon> Mapa
+    </button>
     <button mat-raised-button color="primary" (click)="addHouse()">
         <mat-icon>add</mat-icon> Nueva Casa
     </button>
@@ -75,6 +92,50 @@
         <td mat-cell *matCellDef="let element">{{element.nombre}}</td>
       </ng-container>
 
+      <ng-container matColumnDef="usuarios">
+        <th mat-header-cell *matHeaderCellDef> Usuarios</th>
+        <td mat-cell *matCellDef="let element">
+          <button mat-stroked-button color="primary" (click)="toggleUsuarios(element)"
+                  title="Ver los usuarios de esta casa aquí abajo">
+            <mat-icon>{{ expandidas.has(element.casaId) ? 'expand_less' : 'expand_more' }}</mat-icon>
+            {{ element.listWaterUser?.length || 0 }}<span *ngIf="preregistros(element.casaId).length" style="margin-left:6px;color:#b26a00" title="Preregistrados sin dar de alta">+{{ preregistros(element.casaId).length }}</span>
+          </button>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="detalleUsuarios">
+        <td mat-cell *matCellDef="let element" [attr.colspan]="displayColumns.length" style="padding: 0 16px 12px 48px; background:#fafafa;">
+          <p class="hint" *ngIf="!element.listWaterUser?.length && !preregistros(element.casaId).length" style="margin:8px 0;">Esta casa no tiene usuarios.</p>
+          <table class="tabla-usuarios-casa" *ngIf="element.listWaterUser?.length" style="width:100%; border-collapse:collapse; margin-top:6px;">
+            <tr style="text-align:left; font-size:0.85em; opacity:0.75;">
+              <th>N° Usuario</th><th>Nombre</th><th>Alias</th><th>Estatus Comité</th><th>Frecuencia de pago</th><th>Observaciones</th><th></th>
+            </tr>
+            <tr *ngFor="let u of element.listWaterUser" style="border-top:1px solid #e0e0e0;">
+              <td>{{ u.noUsuario }}</td>
+              <td>{{ nombreUsuario(u) }}</td>
+              <td>{{ u.alias || '' }}</td>
+              <td>{{ u.estatusComite?.nombre || '--' }}</td>
+              <td>{{ u.frecuenciaPago?.nombre || '--' }}</td>
+              <td>{{ u.observaciones || '' }}</td>
+              <td>
+                <button mat-stroked-button color="primary" (click)="verUsuario(u)" title="Abrir la ficha completa del usuario (pestaña nueva)">
+                  <mat-icon>visibility</mat-icon> Detalle
+                </button>
+              </td>
+            </tr>
+          </table>
+          <div *ngIf="preregistros(element.casaId).length" style="margin-top:10px;">
+            <strong style="font-size:0.9em;color:#b26a00;">Preregistrados (reportados, sin dar de alta)</strong>
+            <table style="width:100%; border-collapse:collapse; margin-top:4px;">
+              <tr style="text-align:left; font-size:0.85em; opacity:0.75;"><th>Nombre</th><th>Teléfono</th><th>Observaciones</th><th>Motivo pendiente</th></tr>
+              <tr *ngFor="let p of preregistros(element.casaId)" style="border-top:1px solid #e0e0e0;">
+                <td>{{ p.nombre }}</td><td>{{ p.telefono || '' }}</td><td>{{ p.observaciones || '' }}</td><td>{{ p.motivoPendiente || '' }}</td>
+              </tr>
+            </table>
+          </div>
+        </td>
+      </ng-container>
+
       <ng-container matColumnDef="observaciones">
         <th mat-header-cell *matHeaderCellDef> Observaciones</th>
         <td mat-cell *matCellDef="let element">{{element.observaciones}}</td>
@@ -94,8 +155,23 @@
 
       <tr mat-header-row *matHeaderRowDef="displayColumns"></tr>
       <tr mat-row *matRowDef="let row; columns: displayColumns"></tr>
+      <tr mat-row *matRowDef="let row; columns: ['detalleUsuarios']; when: esDetalle"></tr>
     </table>
 
     <mat-paginator [pageSizeOptions]="[5, 10, 20]" showFirstLastButtons></mat-paginator>
   </mat-card-content>
 </mat-card>
+</mat-tab>
+<mat-tab>
+<ng-template mat-tab-label><span class="tab-label"><mat-icon>map</mat-icon>Mapa</span></ng-template>
+  <ng-template matTabContent>
+    <app-house-map (verCasa)="abrirDetalle($event)" (casaCreada)="getListHouse()"></app-house-map>
+  </ng-template>
+</mat-tab>
+<mat-tab [disabled]="!casaSel">
+  <ng-template mat-tab-label><span class="tab-label"><mat-icon>info</mat-icon>Detalle<span *ngIf="casaSel"> &middot; {{ casaSel.nombre || ('#' + casaSel.casaNo) }}</span></span></ng-template>
+  <ng-template matTabContent>
+    <app-house-details *ngIf="casaSel" [casaInput]="casaSel" (guardado)="getListHouse()"></app-house-details>
+  </ng-template>
+</mat-tab>
+</mat-tab-group>

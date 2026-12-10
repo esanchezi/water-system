@@ -42,6 +42,18 @@
     </mat-select>
   </mat-form-field>
 
+
+  <mat-form-field>
+    <mat-label>Tipo</mat-label>
+    <mat-select formControlName="tipo">
+      <mat-option value="CASA">Casa</mat-option>
+      <mat-option value="TERRENO">Terreno (lote)</mat-option>
+    </mat-select>
+      
+  </mat-form-field>
+
+      <mat-checkbox formControlName="sinToma" style="margin:0 0 8px">Sin toma (la casa o el terreno no tiene toma de agua)</mat-checkbox>
+
   <mat-form-field appearance="outline" class="w-100">
     <mat-label>Observaciones</mat-label>
     <textarea matInput rows="3" formControlName="observaciones" placeholder="Observaciones"></textarea>

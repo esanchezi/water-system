@@ -15,7 +15,7 @@
                [matAutocomplete]="usuarioAuto" />
         <mat-autocomplete #usuarioAuto="matAutocomplete" [displayWith]="displayUsuario" (optionSelected)="onUsuarioSeleccionado($event)">
           <mat-option *ngFor="let u of usuarioSearchResults" [value]="u">
-            N° {{ u.noUsuario }} - {{ u.nombreCompleto }}
+            N° {{ u.noUsuario }} - {{ u.nombreCompleto }}<small *ngIf="$any(u).calle || $any(u).casaTexto" style="opacity:.7"> · {{ $any(u).calle }}{{ $any(u).casaTexto ? ' #' + $any(u).casaTexto : '' }}</small>
           </mat-option>
         </mat-autocomplete>
       </mat-form-field>
@@ -42,7 +42,7 @@
     </div>
 
     <p class="hint" *ngIf="usuarioSeleccionado">
-      Usuario seleccionado: N° {{ usuarioSeleccionado.noUsuario }} - {{ usuarioSeleccionado.nombreCompleto }}
+      Usuario seleccionado: N° {{ usuarioSeleccionado.noUsuario }} - {{ usuarioSeleccionado.nombreCompleto }}<small *ngIf="$any(usuarioSeleccionado).calle || $any(usuarioSeleccionado).casaTexto" style="opacity:.7"> · {{ $any(usuarioSeleccionado).calle }}{{ $any(usuarioSeleccionado).casaTexto ? ' #' + $any(usuarioSeleccionado).casaTexto : '' }}</small>
     </p>
   </mat-card-content>
 </mat-card>

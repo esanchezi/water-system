@@ -1,0 +1,209 @@
+<mat-card class="tarjeta">
+  <h2>Avisos generales</h2>
+  <p class="hint">
+    Un mismo aviso para todos los usuarios (ej. reglas de cobro). Cada aviso guarda las fotos de sus hojas de firma
+    y quién ya se enteró, con fecha, hoja y renglón de respaldo.
+  </p>
+  <mat-card-content>
+    <div class="fila">
+      <button mat-raised-button color="primary" (click)="nuevo()"><mat-icon>add</mat-icon> Nuevo aviso</button>
+    </div>
+
+    <table mat-table [dataSource]="avisos" class="tabla" *ngIf="avisos.length > 0">
+      <ng-container matColumnDef="titulo">
+        <th mat-header-cell *matHeaderCellDef>Título</th>
+        <td mat-cell *matCellDef="let a">{{ a.titulo }}</td>
+      </ng-container>
+      <ng-container matColumnDef="asunto">
+        <th mat-header-cell *matHeaderCellDef>Asunto</th>
+        <td mat-cell *matCellDef="let a">{{ a.asunto }}</td>
+      </ng-container>
+      <ng-container matColumnDef="fechaEmision">
+        <th mat-header-cell *matHeaderCellDef>Fecha</th>
+        <td mat-cell *matCellDef="let a">{{ a.fechaEmision | date:'dd/MM/yyyy' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="estado">
+        <th mat-header-cell *matHeaderCellDef>Estado</th>
+        <td mat-cell *matCellDef="let a">{{ a.estado === 'CERRADO' ? 'Cerrado' : 'Activo' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="enterados">
+        <th mat-header-cell *matHeaderCellDef>Enterados</th>
+        <td mat-cell *matCellDef="let a">{{ a.totalEnterados }} / {{ a.totalUsuarios }}</td>
+      </ng-container>
+      <ng-container matColumnDef="hojas">
+        <th mat-header-cell *matHeaderCellDef>Hojas (fotos)</th>
+        <td mat-cell *matCellDef="let a">{{ a.totalFotos }}</td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columnasAvisos"></tr>
+      <tr mat-row *matRowDef="let row; columns: columnasAvisos" class="fila-click"
+          [class.fila-seleccionada]="seleccionado?.avisoGeneralId === row.avisoGeneralId"
+          (click)="seleccionar(row)"></tr>
+    </table>
+    <p class="hint" *ngIf="avisos.length === 0">Todavía no hay avisos generales. Crea el primero con "Nuevo aviso".</p>
+  </mat-card-content>
+</mat-card>
+
+<mat-card class="tarjeta" *ngIf="esNuevo || seleccionado">
+  <h3>{{ esNuevo ? 'Nuevo aviso general' : seleccionado?.titulo }}</h3>
+  <mat-tab-group>
+
+    <mat-tab label="Datos del aviso">
+      <div style="padding-top: 12px;">
+        <mat-form-field appearance="fill" class="w-100">
+          <mat-label>Título</mat-label>
+          <input matInput [(ngModel)]="formulario.titulo" placeholder="Ej. Reglas de cobro 2027">
+        </mat-form-field>
+        <mat-form-field appearance="fill" class="w-100">
+          <mat-label>Asunto (se elige al registrar el enterado)</mat-label>
+          <input matInput [(ngModel)]="formulario.asunto" placeholder="Ej. Interés por atraso, días de cobro y canal oficial">
+        </mat-form-field>
+        <mat-form-field appearance="fill" class="w-100">
+          <mat-label>Fecha del aviso</mat-label>
+          <input matInput type="date" [(ngModel)]="formulario.fechaEmision">
+        </mat-form-field>
+        <mat-form-field appearance="fill" class="w-100">
+          <mat-label>Texto del aviso (opcional)</mat-label>
+          <textarea matInput rows="6" [(ngModel)]="formulario.texto"></textarea>
+        </mat-form-field>
+        <div class="fila">
+          <button mat-raised-button color="primary" (click)="guardar()">Guardar</button>
+          <button mat-stroked-button *ngIf="!esNuevo && seleccionado?.estado !== 'CERRADO'" (click)="cambiarEstado('CERRADO')"
+                  title="Ya no se recaban más firmas">Cerrar aviso</button>
+          <button mat-stroked-button *ngIf="!esNuevo && seleccionado?.estado === 'CERRADO'" (click)="cambiarEstado('ACTIVO')">Reabrir aviso</button>
+        </div>
+      </div>
+    </mat-tab>
+
+    <mat-tab label="Hojas de firma ({{ fotos.length }})" [disabled]="esNuevo">
+      <div style="padding-top: 12px;">
+        <div class="fila">
+          <mat-form-field appearance="fill" style="width: 140px;">
+            <mat-label>Hoja No.</mat-label>
+            <input matInput type="number" min="1" [(ngModel)]="hojaNuevaNo">
+          </mat-form-field>
+          <input #archivo type="file" accept="image/*" hidden (change)="subirFoto($event)">
+          <button mat-raised-button color="primary" (click)="archivo.click()" [disabled]="subiendo">
+            <mat-icon>photo_camera</mat-icon> {{ subiendo ? 'Subiendo...' : 'Subir foto de la hoja' }}
+          </button>
+          <span class="hint">El número de hoja sube solo al siguiente después de cada foto.</span>
+        </div>
+        <p class="hint" *ngIf="fotos.length === 0">Aún no hay fotos de hojas firmadas.</p>
+        <div class="hojas">
+          <div class="hoja" *ngFor="let f of fotos">
+            <img *ngIf="fotoUrls[f.fotoId]" [src]="fotoUrls[f.fotoId]" (click)="verFoto(f)" alt="Hoja de firmas">
+            <div><b>Hoja {{ f.hojaNo ?? 's/n' }}</b></div>
+            <button mat-icon-button (click)="editarHoja(f)" title="Cambiar número de hoja"><mat-icon>edit</mat-icon></button>
+            <button mat-icon-button color="warn" (click)="eliminarFoto(f)" title="Eliminar foto"><mat-icon>delete</mat-icon></button>
+          </div>
+        </div>
+      </div>
+    </mat-tab>
+
+    <mat-tab label="Enterados ({{ totalEnterados }} / {{ usuarios.length }})" [disabled]="esNuevo">
+      <div style="padding-top: 12px;">
+        <div class="fila" *ngIf="seleccionado?.estado !== 'CERRADO'">
+          <mat-form-field appearance="fill" style="width: 130px;">
+            <mat-label>No. usuario</mat-label>
+            <input matInput type="number" [(ngModel)]="captura.noUsuario" (keyup.enter)="registrarCaptura()">
+          </mat-form-field>
+          <mat-form-field appearance="fill" style="width: 160px;">
+            <mat-label>Fecha de enterado</mat-label>
+            <input matInput type="date" [(ngModel)]="captura.fechaEnterado">
+          </mat-form-field>
+          <mat-form-field appearance="fill" style="width: 100px;">
+            <mat-label>Hoja No.</mat-label>
+            <input matInput type="number" min="1" [(ngModel)]="captura.hojaNo">
+          </mat-form-field>
+          <mat-form-field appearance="fill" style="width: 100px;">
+            <mat-label>Renglón</mat-label>
+            <input matInput type="number" min="1" [(ngModel)]="captura.renglonNo">
+          </mat-form-field>
+          <mat-form-field appearance="fill" style="width: 170px;">
+            <mat-label>Medio</mat-label>
+            <mat-select [(ngModel)]="captura.medio">
+              <mat-option *ngFor="let m of medios" [value]="m.valor">{{ m.etiqueta }}</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="fill" style="width: 130px;" *ngIf="captura.medio === 'RECIBO'">
+            <mat-label>Folio recibo</mat-label>
+            <input matInput type="number" min="1" [(ngModel)]="captura.folioRecibo" (keyup.enter)="registrarCaptura()">
+          </mat-form-field>
+          <button mat-raised-button color="primary" (click)="registrarCaptura()" [disabled]="!captura.noUsuario">
+            <mat-icon>draw</mat-icon> Registrar
+          </button>
+        </div>
+
+        <div class="fila">
+          <mat-form-field appearance="outline" style="width: 220px;">
+            <mat-label>Buscar usuario o nombre</mat-label>
+            <input matInput [(ngModel)]="filtroTexto">
+          </mat-form-field>
+          <mat-form-field appearance="outline" style="width: 180px;">
+            <mat-label>Mostrar</mat-label>
+            <mat-select [(ngModel)]="filtroEstado">
+              <mat-option value="">Todos</mat-option>
+              <mat-option value="ENTERADOS">Enterados</mat-option>
+              <mat-option value="PENDIENTES">Pendientes</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <button mat-stroked-button (click)="exportarPendientes()"><mat-icon>download</mat-icon> Exportar pendientes (CSV)</button>
+        </div>
+
+        <table mat-table [dataSource]="usuariosVisibles" class="tabla">
+          <ng-container matColumnDef="noUsuario">
+            <th mat-header-cell *matHeaderCellDef>No.</th>
+            <td mat-cell *matCellDef="let u">
+              <a style="text-decoration: underline; cursor: pointer;" (click)="irADetalleUsuario(u.aguaUsuarioId)">{{ u.noUsuario }}</a>
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="nombre">
+            <th mat-header-cell *matHeaderCellDef>Nombre</th>
+            <td mat-cell *matCellDef="let u">{{ u.nombre }}<div class="hint" style="font-size:0.85em;opacity:0.75;" *ngIf="u.casaNoTexto || u.calleNombre">{{ u.calleNombre }}{{ u.casaNoTexto ? ' #' + u.casaNoTexto : '' }}</div></td>
+          </ng-container>
+          <ng-container matColumnDef="estatusComite">
+            <th mat-header-cell *matHeaderCellDef>Estatus Comité</th>
+            <td mat-cell *matCellDef="let u">{{ u.estatusComite || '--' }}</td>
+          </ng-container>
+          <ng-container matColumnDef="estado">
+            <th mat-header-cell *matHeaderCellDef>Estado</th>
+            <td mat-cell *matCellDef="let u">
+              <span *ngIf="u.enterado" class="estado-ok">Enterado</span>
+              <span *ngIf="!u.enterado && u.estado !== 'ANULADO'" class="estado-pend">Pendiente</span>
+              <span *ngIf="!u.enterado && u.estado === 'ANULADO'" class="estado-anulado"
+                    [title]="u.motivoAnulacion || ''">Anulado</span>
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="fecha">
+            <th mat-header-cell *matHeaderCellDef>Fecha</th>
+            <td mat-cell *matCellDef="let u">
+              {{ u.enterado ? (u.fechaEnterado | date:'dd/MM/yyyy') : '' }}
+              <span class="hint" *ngIf="u.enterado">{{ etiquetaMedio(u.medio) }}<ng-container *ngIf="u.folioRecibo"> #{{ u.folioRecibo }}</ng-container></span>
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="hoja">
+            <th mat-header-cell *matHeaderCellDef>Hoja</th>
+            <td mat-cell *matCellDef="let u">{{ u.enterado ? u.hojaNo : '' }}</td>
+          </ng-container>
+          <ng-container matColumnDef="renglon">
+            <th mat-header-cell *matHeaderCellDef>Renglón</th>
+            <td mat-cell *matCellDef="let u">{{ u.enterado ? u.renglonNo : '' }}</td>
+          </ng-container>
+          <ng-container matColumnDef="acciones">
+            <th mat-header-cell *matHeaderCellDef></th>
+            <td mat-cell *matCellDef="let u">
+              <button mat-icon-button color="primary" *ngIf="!u.enterado && seleccionado?.estado !== 'CERRADO'"
+                      title="Registrar enterado con los datos de arriba" (click)="registrarDesdeFila(u)">
+                <mat-icon>draw</mat-icon>
+              </button>
+              <button mat-icon-button color="warn" *ngIf="u.enterado" title="Anular" (click)="anular(u)">
+                <mat-icon>cancel</mat-icon>
+              </button>
+            </td>
+          </ng-container>
+          <tr mat-header-row *matHeaderRowDef="columnasUsuarios"></tr>
+          <tr mat-row *matRowDef="let row; columns: columnasUsuarios"></tr>
+        </table>
+      </div>
+    </mat-tab>
+  </mat-tab-group>
+</mat-card>

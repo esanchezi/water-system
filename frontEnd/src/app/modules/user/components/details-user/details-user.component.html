@@ -1,4 +1,19 @@
 <div>
+    <div class="barra-pestanas">
+      <button type="button" class="pestana" (click)="volver()" title="Regresar a la pantalla anterior">
+        <mat-icon>arrow_back</mat-icon> Volver
+      </button>
+      <button type="button" class="pestana" (click)="irAUsuarios()" title="Ir al listado de usuarios">
+        <mat-icon>groups</mat-icon> Usuarios
+      </button>
+      <span class="pestana activa"><mat-icon>person</mat-icon> Detalle</span>
+    </div>
+    <div *ngIf="alertasFicha.length" style="background:#fff3cd;border:1px solid #ffe08a;border-radius:6px;padding:8px 16px;margin-bottom:8px;color:#664d03">
+      <strong>Pendientes:</strong>
+      <ul style="margin:4px 0 0 16px;padding:0">
+        <li *ngFor="let m of alertasFicha">{{ m }}</li>
+      </ul>
+    </div>
     <form [formGroup]="detailsForm">
         <div>
             <mat-card>
@@ -411,6 +426,28 @@
                     </div>
                 </mat-expansion-panel>
 
+                <mat-expansion-panel class="panel-claro" (opened)="cargarEgresosRelacionados()" hideToggle>
+                    <mat-expansion-panel-header>
+                        <mat-panel-title>Egresos relacionados</mat-panel-title>
+                        <mat-panel-description>Pagos del comité ligados a este usuario (cortes, reconexiones...)</mat-panel-description>
+                    </mat-expansion-panel-header>
+                    <p class="mat-hint" *ngIf="cargandoEgresosRel">Cargando...</p>
+                    <p class="mat-hint" *ngIf="!cargandoEgresosRel && !egresosRelacionados.length">Sin egresos ligados a este usuario.</p>
+                    <table *ngIf="egresosRelacionados.length" style="width:100%;border-collapse:collapse">
+                        <tr style="text-align:left;font-size:.85em;opacity:.75">
+                            <th>Fecha</th><th>Categoría</th><th>Pagado a</th><th>Motivo</th><th>Descripción</th><th style="text-align:right">Parte del usuario</th>
+                        </tr>
+                        <tr *ngFor="let f of egresosRelacionados" style="border-top:1px solid #e0e0e0">
+                            <td>{{ f.fechaPago | date:'dd/MM/yyyy' }}</td>
+                            <td>{{ f.conceptoNombre }}</td>
+                            <td>{{ f.proveedor || f.personaNombre || '-' }}</td>
+                            <td>{{ motivoEgresoLabel(f.usuarios[0]?.motivo) }}</td>
+                            <td>{{ f.descripcion || '' }}</td>
+                            <td style="text-align:right">{{ montoEgresoDeEsteUsuario(f) !== null ? (montoEgresoDeEsteUsuario(f) | currency) : '-' }}</td>
+                        </tr>
+                    </table>
+                </mat-expansion-panel>
+
                 <mat-expansion-panel class="panel-oscuro" hideToggle>
                     <mat-expansion-panel-header>
                         <mat-panel-title>Censo de personas</mat-panel-title>
@@ -467,7 +504,7 @@
                     </form>
                 </mat-expansion-panel>
 
-                <mat-expansion-panel class="panel-oscuro" hideToggle>
+                <mat-expansion-panel class="panel-oscuro" hideToggle [expanded]="true">
                     <mat-expansion-panel-header>
                       <mat-panel-title>Domicilio / Casa</mat-panel-title>
                       <mat-panel-description>
@@ -508,7 +545,21 @@
 
                     <div *ngIf="casaSeleccionada; else sinCasa" style="margin-top: 16px;">
                       <p class="mat-hint">Haz click en el mapa o arrastra el marcador para corregir la ubicación de la casa.</p>
-                      <google-map height="300px" width="100%" [center]="mapCenter" [zoom]="mapZoom" (mapClick)="onDomicilioMapClick($event)">
+                      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#eef6ff;border-radius:8px;padding:8px 12px;margin-bottom:8px">
+                        <span>{{ enVistaCalle ? 'Vista de calle activa:' : 'Para ver la calle, arrastra el muñequito amarillo al mapa.' }}</span>
+                        <button mat-stroked-button color="primary" type="button" [disabled]="!enVistaCalle" (click)="marcarCasaEnVista()"
+                                title="Pone el marcador unos metros al frente de la camara, hacia donde estas viendo">
+                          <mat-icon>push_pin</mat-icon> Marcar casa al frente
+                        </button>
+                        <button mat-stroked-button color="primary" type="button" [disabled]="!enVistaCalle" (click)="guardarVistaCalle()"
+                                title="Guarda esta vista (direccion, inclinacion y zoom) para abrirla asi la proxima vez">
+                          <mat-icon>streetview</mat-icon> Guardar esta vista
+                        </button>
+                        <a *ngIf="casaSeleccionada.svPano && !enVistaCalle" href="javascript:void(0)" (click)="abrirVistaGuardada()">Ver vista guardada</a>
+                      </div>
+                      <google-map height="420px" width="100%" [center]="mapCenter" [zoom]="mapZoom"
+                                  [options]="{ streetViewControl: true }"
+                                  (mapClick)="onDomicilioMapClick($event)" (mapInitialized)="onMapInit($event)">
                         <map-marker [position]="mapMarker" [options]="{draggable: true}" title="Casa del usuario" (mapDragend)="onDomicilioMarkerDragEnd($event)"></map-marker>
                       </google-map>
 
@@ -806,6 +857,14 @@
                     <app-user-revision [usuario]="usuario"></app-user-revision>
                 </mat-expansion-panel>
 
+                <mat-expansion-panel class="panel-claro" hideToggle>
+                    <mat-expansion-panel-header>
+                        <mat-panel-title>Avisos generales (enterado)</mat-panel-title>
+                        <mat-panel-description>Reglas y avisos para todos -- fecha, hoja y renglón de la firma</mat-panel-description>
+                    </mat-expansion-panel-header>
+                    <app-usuario-avisos-generales [aguaUsuarioId]="usuario?.aguaUsuarioId"></app-usuario-avisos-generales>
+                </mat-expansion-panel>
+
                 <mat-expansion-panel class="panel-oscuro" (opened)="getCartasGeneradas()" hideToggle>
                     <mat-expansion-panel-header>
                         <mat-panel-title>Cartas generadas</mat-panel-title>
@@ -847,6 +906,10 @@
                                 </span>
                                 <span *ngIf="!element.entregado">Pendiente de entregar</span>
                             </td>
+                        </ng-container>
+                        <ng-container matColumnDef="atencion">
+                            <th mat-header-cell *matHeaderCellDef>Cobro/Atención</th>
+                            <td mat-cell *matCellDef="let element">{{element.atencion || '—'}}</td>
                         </ng-container>
                         <tr mat-header-row *matHeaderRowDef="cartasColumns"></tr>
                         <tr mat-row *matRowDef="let row; columns:cartasColumns"></tr>

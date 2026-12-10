@@ -26,8 +26,10 @@ import { AvisoResponsablePagoModule } from './modules/aviso-responsable-pago/avi
 import { ValorGeneralModule } from './modules/valor-general/valor-general.module';
 import { AvisoInformativoAdeudoModule } from './modules/aviso-informativo-adeudo/aviso-informativo-adeudo.module';
 import { AvisoMedidorModule } from './modules/aviso-medidor/aviso-medidor.module';
+import { AvisoComiteModule } from './modules/aviso-comite/aviso-comite.module';
 import { LecturaMedidorModule } from './modules/lectura-medidor/lectura-medidor.module';
 import { CartaFolioModule } from './modules/carta-folio/carta-folio.module';
+import { AvisoGeneralModule } from './modules/aviso-general/aviso-general.module';
 
 registerLocaleData(localeEsMx);
 
@@ -56,8 +58,10 @@ registerLocaleData(localeEsMx);
     ValorGeneralModule,
     AvisoInformativoAdeudoModule,
     AvisoMedidorModule,
+    AvisoComiteModule,
     LecturaMedidorModule,
-    CartaFolioModule
+    CartaFolioModule,
+    AvisoGeneralModule
 ],
   providers: [
     CurrencyPipe,

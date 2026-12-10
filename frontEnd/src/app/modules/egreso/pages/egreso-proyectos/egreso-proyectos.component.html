@@ -1,0 +1,44 @@
+<mat-card>
+  <mat-card-title>Proyectos</mat-card-title>
+  <mat-card-content>
+    <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:center;margin:8px 0 12px">
+      <button mat-flat-button color="primary" (click)="nuevo()"><mat-icon>add</mat-icon> Nuevo proyecto</button>
+      <span>En proyectos: <strong>{{ conProyecto.gastos }}</strong> gasto(s) &middot; <strong>${{ conProyecto.total | number:'1.2-2' }}</strong></span>
+      <span>Sin proyecto: <strong>{{ sinProyecto.gastos }}</strong> gasto(s) &middot; <strong>${{ sinProyecto.total | number:'1.2-2' }}</strong>
+        <a style="cursor:pointer;color:#1565c0;margin-left:8px" (click)="ver('NONE')">clasificar</a></span>
+      <span class="hint">{{ pctClasificado }}% del gasto está clasificado</span>
+    </div>
+
+    <div *ngIf="editando" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding:10px;background:#f5f7fa;border-radius:8px;margin-bottom:12px">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:260px"><mat-label>Nombre del proyecto</mat-label>
+        <input matInput [(ngModel)]="editando.nombre"></mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:360px"><mat-label>Descripción (opcional)</mat-label>
+        <input matInput [(ngModel)]="editando.descripcion"></mat-form-field>
+      <mat-checkbox [(ngModel)]="editando.terminado">Terminado</mat-checkbox>
+      <button mat-flat-button color="primary" [disabled]="!editando.nombre.trim()" (click)="guardar()">Guardar</button>
+      <button mat-button (click)="cancelar()">Cancelar</button>
+    </div>
+
+    <p class="hint" *ngIf="cargando">Cargando...</p>
+    <p class="hint" *ngIf="!cargando && !filas.length">Aún no hay proyectos. Crea el primero (ej. Caja de válvulas) y asígnale gastos desde Todos los gastos.</p>
+
+    <table style="width:100%;border-collapse:collapse" *ngIf="filas.length">
+      <tr style="text-align:left;font-size:.85em;opacity:.75">
+        <th>Proyecto</th><th>Descripción</th><th>Estado</th><th>Periodo</th><th style="text-align:right">Gastos</th><th style="text-align:right">Total</th><th></th>
+      </tr>
+      <tr *ngFor="let p of filas" style="border-top:1px solid #e0e0e0">
+        <td><strong>{{ p.nombre }}</strong></td>
+        <td>{{ p.descripcion }}</td>
+        <td>{{ p.terminado ? 'Terminado' : 'En curso' }}</td>
+        <td>{{ p.desde | date:'dd/MM/yyyy' }}<span *ngIf="p.hasta && p.hasta !== p.desde"> – {{ p.hasta | date:'dd/MM/yyyy' }}</span></td>
+        <td style="text-align:right">{{ p.gastos }}</td>
+        <td style="text-align:right"><strong>${{ p.total | number:'1.2-2' }}</strong></td>
+        <td style="white-space:nowrap">
+          <button mat-icon-button color="primary" matTooltip="Ver sus gastos" (click)="ver('' + p.proyectoId)"><mat-icon>list_alt</mat-icon></button>
+          <button mat-icon-button color="primary" matTooltip="Editar" (click)="editar(p)"><mat-icon>edit</mat-icon></button>
+          <button mat-icon-button color="warn" matTooltip="Eliminar" (click)="eliminar(p)"><mat-icon>delete</mat-icon></button>
+        </td>
+      </tr>
+    </table>
+  </mat-card-content>
+</mat-card>

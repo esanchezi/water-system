@@ -26,6 +26,7 @@ import {
   UsuarioManualAdeudoModel,
   UsuarioNoRegistradoModel
 } from '../../../shared/models/AvisoAdeudo.model';
+import { NewUserComponent } from '../../../user/components/new-user/new-user.component';
 import { AvisoAdeudoEntregaDialogComponent } from '../../components/aviso-adeudo-entrega-dialog/aviso-adeudo-entrega-dialog.component';
 import { AvisoAdeudoAtencionDialogComponent } from '../../../shared/components/aviso-adeudo-atencion-dialog/aviso-adeudo-atencion-dialog.component';
 
@@ -113,7 +114,23 @@ export class AvisoAdeudoListComponent implements OnInit {
   // Meses para elegir (el selector nativo de mes sale en el idioma del
   // navegador, no en español): el mes actual y los 11 siguientes, más el
   // valor ya guardado si no está en la lista.
+  // Se memoiza por "incluir": se usa directo en el template (*ngFor), y si
+  // devolviera un arreglo nuevo en cada ciclo de detección de cambios, el
+  // mat-select recrearía las opciones sin parar y la pantalla se congelaría
+  // (pasaba al elegir calle, justo cuando aparece este selector).
+  private opcionesMesCache = new Map<string, { valor: string; etiqueta: string }[]>();
+
   opcionesMes(incluir?: string): { valor: string; etiqueta: string }[] {
+    const key = `${this.mesActualStr}|${incluir ?? ''}`;
+    let r = this.opcionesMesCache.get(key);
+    if (!r) {
+      r = this.calcularOpcionesMes(incluir);
+      this.opcionesMesCache.set(key, r);
+    }
+    return r;
+  }
+
+  private calcularOpcionesMes(incluir?: string): { valor: string; etiqueta: string }[] {
     const [a, m] = this.mesActualStr.split('-').map(Number);
     const lista: { valor: string; etiqueta: string }[] = [];
     for (let i = 0; i < 12; i++) {
@@ -279,6 +296,18 @@ export class AvisoAdeudoListComponent implements OnInit {
     return 'PENDIENTE_COBRO';
   }
 
+  // Segundo aviso entregado y sin atender, cuyo Primero del mismo ciclo quedó
+  // como "No se encontró a persona alguna": procede un 3er aviso (último) SIN
+  // costo, a decisión del Comité. Por ahora solo se marca (no se genera solo).
+  procedeTercerAviso(a: AvisoAdeudoModel): boolean {
+    if (a.tipoAviso !== 'SEGUNDO' || a.cancelada || !a.entregado || a.atendido || !a.aguaUsuarioId) return false;
+    const primero = this.historial
+      .filter(x => x.aguaUsuarioId === a.aguaUsuarioId && x.tipoAviso === 'PRIMERO' && !x.cancelada
+        && x.folioNotificacion < a.folioNotificacion)
+      .sort((x, y) => y.folioNotificacion - x.folioNotificacion)[0];
+    return !!primero && primero.tipoEntrega === 'NO_ENCONTRADO';
+  }
+
   // "Cerrado" = ya no necesita seguimiento: se pagó/condonó/resolvió como
   // "otro" (atendido con un resultado que no es CONVENIO), o ya tiene un
   // Segundo aviso posterior (el seguimiento sigue con ese, no con este).
@@ -296,12 +325,19 @@ export class AvisoAdeudoListComponent implements OnInit {
 
   // Buscar carta por folio dentro del historial.
   filtroFolio: number | string | null = null;
+  // Buscar por nombre o número de usuario.
+  filtroUsuario = '';
 
   get historialVisible(): AvisoAdeudoModel[] {
     // Con un folio escrito se busca entre TODAS (canceladas y cerradas incluidas).
     const folio = this.filtroFolio ? String(this.filtroFolio).trim() : '';
-    if (folio) {
-      return this.historial.filter(a => String(a.folioNotificacion ?? '').includes(folio));
+    const palabras = this.filtroUsuario.toLowerCase().split(' ').filter(w => w.length > 0);
+    if (folio || palabras.length) {
+      return this.historial.filter(a => {
+        if (folio && !String(a.folioNotificacion ?? '').includes(folio)) return false;
+        const base = `${a.noUsuario ?? ''} ${a.nombreUsuarioTitular ?? ''}`.toLowerCase();
+        return palabras.every(p => base.includes(p));
+      });
     }
     let lista = this.mostrarCanceladas ? this.historial : this.historial.filter(a => !a.cancelada);
     // La regla de "ocultar cerradas" solo aplica cuando no se está
@@ -340,7 +376,7 @@ export class AvisoAdeudoListComponent implements OnInit {
     const urlTree = this.router.createUrlTree(['dashboard/detailsUser'], {
       queryParams: { element: JSON.stringify({ usuarioId: aguaUsuarioId }) }
     });
-    window.open(this.router.serializeUrl(urlTree), '_blank');
+    window.open(window.location.pathname + '#' + this.router.serializeUrl(urlTree), '_blank');
   }
 
   // Si solo se conoce el mes (día por definir), la carta vence hasta el
@@ -701,6 +737,109 @@ export class AvisoAdeudoListComponent implements OnInit {
   // por eso se pide motivo y se avisa que hay que corregirla en el papel.
   // Reimprime la carta con el MISMO folio (no genera uno nuevo ni cancela),
   // con la fecha de presentación vigente.
+  // Persona que no estaba en el sistema y ya apareció: se liga a un usuario
+  // existente o se da de alta desde aquí, y sus cartas (mismo nombre) quedan
+  // relacionadas a ese usuario.
+  vincularUsuario(aviso: AvisoAdeudoModel): void {
+    Swal.fire({
+      title: `Folio ${aviso.folioNotificacion} -- ${aviso.nombreUsuarioTitular}`,
+      html: 'Esta persona no tiene usuario en el sistema. Se ligarán a su usuario esta carta y las demás con el mismo nombre, y se crearán sus cargos de aviso.',
+      showCancelButton: true,
+      showDenyButton: true,
+      confirmButtonText: 'Ya tiene usuario: buscarlo',
+      denyButtonText: 'Dar de alta usuario nuevo',
+      cancelButtonText: 'Cancelar'
+    }).then(r => {
+      if (r.isConfirmed) this.buscarUsuarioParaVincular(aviso);
+      else if (r.isDenied) this.altaUsuarioYVincular(aviso);
+    });
+  }
+
+  private buscarUsuarioParaVincular(aviso: AvisoAdeudoModel): void {
+    Swal.fire({
+      title: 'Número de usuario',
+      input: 'number',
+      inputAttributes: { min: '1' },
+      showCancelButton: true,
+      confirmButtonText: 'Buscar',
+      cancelButtonText: 'Cancelar',
+      inputValidator: (v) => (!v ? 'Indica el número de usuario' : undefined),
+      preConfirm: (valor) => this.userService.searchUsersByNumber(String(valor)).toPromise()
+        .then((lista: any[]) => {
+          const u = (lista || []).find(x => String(x.noUsuario) === String(valor));
+          if (!u) { Swal.showValidationMessage('No se encontró ese número de usuario'); return false; }
+          return u;
+        })
+        .catch(() => { Swal.showValidationMessage('No se pudo buscar el usuario'); return false; })
+    }).then(r => {
+      if (!r.isConfirmed || !r.value) return;
+      const u: any = r.value;
+      Swal.fire({
+        title: '¿Ligar al usuario?',
+        html: `<b>${u.noUsuario} - ${u.nombreCompleto}</b><br>Se ligarán las cartas de "${aviso.nombreUsuarioTitular}" a este usuario y se crearán sus cargos de aviso.`,
+        icon: 'question', showCancelButton: true, confirmButtonText: 'Ligar', cancelButtonText: 'Cancelar'
+      }).then(c => { if (c.isConfirmed) this.ligarAUsuario(aviso, u.aguaUsuarioId); });
+    });
+  }
+
+  private altaUsuarioYVincular(aviso: AvisoAdeudoModel): void {
+    this.dialog.open(NewUserComponent, {
+      width: '900px',
+      data: {
+        nombrePrellenado: aviso.nombreUsuarioTitular,
+        onCreado: (usuario: any) => {
+          if (usuario?.aguaUsuarioId) this.ligarAUsuario(aviso, usuario.aguaUsuarioId);
+        }
+      }
+    });
+  }
+
+  private ligarAUsuario(aviso: AvisoAdeudoModel, aguaUsuarioId: number): void {
+    this.avisoAdeudoService.vincularUsuario(aviso.avisoAdeudoId, aguaUsuarioId).subscribe({
+      next: (resp: any) => {
+        const ok = resp.metadata?.code === '00';
+        this.openSnackBar(ok ? (resp.metadata?.detail || 'Cartas vinculadas') : (resp.metadata?.detail || 'No se pudo vincular'),
+          ok ? 'Éxito' : 'Error');
+        if (ok) this.cargarHistorial();
+      },
+      error: (e: any) => {
+        console.error(e);
+        this.openSnackBar(e?.error?.metadata?.detail || 'No se pudo vincular la carta', 'Error');
+      }
+    });
+  }
+
+  // Corrige el nombre de una persona sin usuario en el sistema.
+  cambiarNombre(aviso: AvisoAdeudoModel): void {
+    Swal.fire({
+      title: `Corregir nombre -- folio ${aviso.folioNotificacion}`,
+      html:
+        `<input id="swal-nombre" class="swal2-input" value="${(aviso.nombreUsuarioTitular || '').replace(/"/g, '&quot;')}" placeholder="Nombre completo">` +
+        `<label style="font-size:0.9em;display:block;margin-top:8px;"><input id="swal-todas" type="checkbox" checked> ` +
+        `Aplicar también a las demás cartas sin usuario con el mismo nombre</label>` +
+        `<p style="font-size:0.8em;color:#856404">Las cartas ya impresas conservan el nombre anterior: reimprímelas si hace falta.</p>`,
+      showCancelButton: true, confirmButtonText: 'Guardar', cancelButtonText: 'Cancelar', focusConfirm: false,
+      preConfirm: () => {
+        const nombre = (document.getElementById('swal-nombre') as HTMLInputElement).value.trim();
+        if (!nombre) { Swal.showValidationMessage('Escribe el nombre'); return false; }
+        return { nombre, todas: (document.getElementById('swal-todas') as HTMLInputElement).checked };
+      }
+    }).then(r => {
+      if (!r.isConfirmed || !r.value) return;
+      const v = r.value as { nombre: string; todas: boolean };
+      this.avisoAdeudoService.cambiarNombre(aviso.avisoAdeudoId, v.nombre, v.todas).subscribe({
+        next: (resp: any) => {
+          this.openSnackBar(resp?.metadata?.[0]?.message || resp?.metadata?.message || 'Nombre actualizado', 'Éxito');
+          this.cargarHistorial();
+        },
+        error: (e: any) => {
+          console.error(e);
+          this.openSnackBar(e?.error?.metadata?.detail || e?.error?.metadata?.message || 'No se pudo cambiar el nombre', 'Error');
+        }
+      });
+    });
+  }
+
   reimprimirAviso(aviso: AvisoAdeudoModel): void {
     // Si todavía no se entrega, se reimprime porque algo cambió: se ofrece
     // ajustar el mes de presentación (el día se captura al entregar).
@@ -811,23 +950,25 @@ export class AvisoAdeudoListComponent implements OnInit {
   }
 
   cambiarFechaPresentacion(aviso: AvisoAdeudoModel): void {
+    const definiendoDia = aviso.diaPresentacionPendiente === true;
     const actual = aviso.fechaPresentacion ? this.formatearFechaNaive(aviso.fechaPresentacion) : '--';
     Swal.fire({
-      title: `Cambiar fecha de presentación -- folio ${aviso.folioNotificacion}`,
+      title: `${definiendoDia ? 'Definir día de presentación' : 'Cambiar fecha de presentación'} -- folio ${aviso.folioNotificacion}`,
       html:
-        `<p style="font-size:0.9em">${aviso.noUsuario} - ${aviso.nombreUsuarioTitular}<br>Fecha actual: <b>${actual}</b></p>` +
+        `<p style="font-size:0.9em">${aviso.noUsuario} - ${aviso.nombreUsuarioTitular}<br>${definiendoDia ? 'Mes de presentación' : 'Fecha actual'}: <b>${definiendoDia ? this.textoFechaPresentacion(aviso) : actual}</b></p>` +
         `<input id="swal-fecha" type="date" class="swal2-input" min="${this.hoyStr}">` +
-        `<textarea id="swal-motivo" class="swal2-textarea" placeholder="Motivo (obligatorio) -- ej. no se alcanzó a entregar"></textarea>` +
-        `<p style="font-size:0.8em;color:#856404">La carta ya impresa conserva la fecha anterior: corrígela a mano (con tu firma/iniciales) o reimprímela antes de entregarla.</p>`,
+        (definiendoDia ? '' :
+          `<textarea id="swal-motivo" class="swal2-textarea" placeholder="Motivo (obligatorio) -- ej. no se alcanzó a entregar"></textarea>` +
+          `<p style="font-size:0.8em;color:#856404">La carta ya impresa conserva la fecha anterior: corrígela a mano (con tu firma/iniciales) o reimprímela antes de entregarla.</p>`),
       showCancelButton: true,
       confirmButtonText: 'Guardar',
       cancelButtonText: 'Cancelar',
       focusConfirm: false,
       preConfirm: () => {
         const fecha = (document.getElementById('swal-fecha') as HTMLInputElement).value;
-        const motivo = (document.getElementById('swal-motivo') as HTMLTextAreaElement).value.trim();
-        if (!fecha || !motivo) {
-          Swal.showValidationMessage('Indica la nueva fecha y el motivo');
+        const motivo = definiendoDia ? '' : (document.getElementById('swal-motivo') as HTMLTextAreaElement).value.trim();
+        if (!fecha || (!definiendoDia && !motivo)) {
+          Swal.showValidationMessage(definiendoDia ? 'Indica el día' : 'Indica la nueva fecha y el motivo');
           return false;
         }
         return { fecha, motivo };

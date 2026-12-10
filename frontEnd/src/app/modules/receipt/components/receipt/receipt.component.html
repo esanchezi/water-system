@@ -86,7 +86,7 @@
             </ng-container>
             <ng-container matColumnDef="usuario">
                 <th mat-header-cell *matHeaderCellDef> Usuario</th>
-                <td mat-cell *matCellDef="let element">{{ element.waterUser?.noUsuario ? element.waterUser.noUsuario + ' - ' + nombreCompleto(element) : '--' }}</td>
+                <td mat-cell *matCellDef="let element">{{ element.waterUser?.noUsuario ? element.waterUser.noUsuario + ' - ' + nombreCompleto(element) : '--' }}<div style="font-size:0.85em;opacity:0.75;" *ngIf="element.waterUser?.casaNoTexto || element.waterUser?.calleNombre">{{ element.waterUser.calleNombre }}{{ element.waterUser.casaNoTexto ? ' #' + element.waterUser.casaNoTexto : '' }}</div></td>
             </ng-container>
             <ng-container matColumnDef="concepto">
                 <th mat-header-cell *matHeaderCellDef> Concepto</th>
@@ -166,7 +166,8 @@
             <tr mat-row *matRowDef="let row; columns: ['detalle']" class="fila-detalle"
                 [class.oculta]="expandido !== row"></tr>
         </table>
-        <p class="hint" *ngIf="!cargando && dataSource.filteredData.length === 0">No hay recibos con esos filtros.</p>
+        <p class="hint" *ngIf="!cargando && dataSource.filteredData.length === 0">No hay recibos con esos filtros.
+          <button mat-button color="primary" *ngIf="texto && (desde || hasta)" (click)="buscarEnTodasLasFechas()">Buscar en todas las fechas</button></p>
         <mat-paginator [pageSizeOptions]="[10,25,50,100]" [pageSize]="25" showFirstLastButtons></mat-paginator>
     </mat-card-content>
 </mat-card>

@@ -141,7 +141,7 @@
                    [matAutocomplete]="manualUserAuto" />
             <mat-autocomplete #manualUserAuto="matAutocomplete" [displayWith]="displayManualUsuario" (optionSelected)="onManualUsuarioSeleccionado($event)">
               <mat-option *ngFor="let u of manualUserSearchResults" [value]="u">
-                N° {{ u.noUsuario }} - {{ u.nombreCompleto }}
+                N° {{ u.noUsuario }} - {{ u.nombreCompleto }}<small *ngIf="$any(u).calle || $any(u).casaTexto" style="opacity:.7"> · {{ $any(u).calle }}{{ $any(u).casaTexto ? ' #' + $any(u).casaTexto : '' }}</small>
               </mat-option>
             </mat-autocomplete>
           </mat-form-field>
@@ -166,7 +166,7 @@
 
         <table class="tabla-no-registrados" *ngIf="usuariosManuales.length > 0">
           <tr *ngFor="let u of usuariosManuales; let i = index">
-            <td>N° {{ u.noUsuario }} - {{ u.nombreCompleto }}</td>
+            <td>N° {{ u.noUsuario }} - {{ u.nombreCompleto }}<small *ngIf="$any(u).calle || $any(u).casaTexto" style="opacity:.7"> · {{ $any(u).calle }}{{ $any(u).casaTexto ? ' #' + $any(u).casaTexto : '' }}</small></td>
             <td>{{ u.calcularAutomatico ? 'Se calcula al generar' : (u.montoAdeudo | currency) }}</td>
             <td>{{ u.observacion || '--' }}</td>
             <td>
@@ -280,6 +280,11 @@
         <input matInput type="number" min="1" [(ngModel)]="filtroFolio" placeholder="Ej. 59">
       </mat-form-field>
 
+      <mat-form-field appearance="outline" style="width: 260px;" title="Busca por nombre o número de usuario entre todas las cartas">
+        <mat-label>Buscar usuario</mat-label>
+        <input matInput [(ngModel)]="filtroUsuario" placeholder="Nombre o N° usuario">
+      </mat-form-field>
+
       <mat-checkbox [(ngModel)]="mostrarCanceladas" class="chk-canceladas">
         Mostrar canceladas
       </mat-checkbox>
@@ -334,7 +339,12 @@
       </ng-container>
       <ng-container matColumnDef="tipoAviso">
         <th mat-header-cell *matHeaderCellDef>Tipo</th>
-        <td mat-cell *matCellDef="let a">{{ a.tipoAviso === 'SEGUNDO' ? 'Segundo aviso' : 'Primer aviso' }}</td>
+        <td mat-cell *matCellDef="let a">{{ a.tipoAviso === 'SEGUNDO' ? 'Segundo aviso' : 'Primer aviso' }}
+          <div *ngIf="procedeTercerAviso(a)" class="etiqueta etiqueta-vencida"
+               title="El Primer aviso de este ciclo quedó como 'No se encontró a persona alguna': a decisión del Comité procede un 3er aviso (último) sin costo, antes del corte.">
+            <mat-icon style="font-size:14px;width:14px;height:14px;vertical-align:middle;">content_cut</mat-icon> Procede 3er aviso / corte (sin costo)
+          </div>
+        </td>
       </ng-container>
       <ng-container matColumnDef="noUsuario">
         <th mat-header-cell *matHeaderCellDef>N° Usuario</th>
@@ -348,7 +358,7 @@
       </ng-container>
       <ng-container matColumnDef="nombreUsuarioTitular">
         <th mat-header-cell *matHeaderCellDef>Usuario</th>
-        <td mat-cell *matCellDef="let a">{{ a.noUsuario ? a.noUsuario + ' - ' : '' }}{{ a.nombreUsuarioTitular }}<span class="hint" *ngIf="!a.aguaUsuarioId"> (sin usuario en el sistema)</span></td>
+        <td mat-cell *matCellDef="let a">{{ a.noUsuario ? a.noUsuario + ' - ' : '' }}{{ a.nombreUsuarioTitular }}<span class="hint" *ngIf="!a.aguaUsuarioId"> (sin usuario en el sistema)</span><div class="hint" style="font-size:0.85em;" *ngIf="a.domicilioToma || a.noCasaTexto">{{ a.domicilioToma }}{{ a.noCasaTexto ? ' · Casa ' + a.noCasaTexto : '' }}</div></td>
       </ng-container>
       <ng-container matColumnDef="adeudoTotal">
         <th mat-header-cell *matHeaderCellDef>Adeudo</th>
@@ -362,6 +372,10 @@
                 [title]="'Reprogramada. La carta impresa dice ' + formatearFechaNaive(a.fechaPresentacionOriginal) + (a.comentarioCambioFechaPresentacion ? ' -- Motivo: ' + a.comentarioCambioFechaPresentacion : '')">
             Reprogramada
           </span>
+          <div *ngIf="a.fechaPresentacionAcordada" class="hint" style="font-size:0.85em;"
+               title="Fecha negociada con el usuario al entregar la carta">
+            Acordó presentarse: {{ formatearFechaNaive(a.fechaPresentacionAcordada) }}
+          </div>
         </td>
       </ng-container>
       <ng-container matColumnDef="entrega">
@@ -372,7 +386,7 @@
           </span>
           <span *ngIf="!a.cancelada && a.entregado"
                 class="etiqueta etiqueta-entregada"
-                [title]="etiquetaTipoEntrega(a.tipoEntrega) + (a.nombreReceptor ? (' -- Recibió: ' + a.nombreReceptor + ' (' + a.parentescoReceptor + ')') : '')">
+                [title]="etiquetaTipoEntrega(a.tipoEntrega) + (a.nombreReceptor ? ((a.tipoEntrega === 'SE_NEGO' ? ' -- Atendió y se negó: ' : ' -- Recibió: ') + a.nombreReceptor + ' (' + a.parentescoReceptor + ')') : '')">
             Entregada {{ formatearFechaHoraNaive(a.fechaEntrega) }}
           </span>
           <span *ngIf="!a.cancelada && !a.entregado" class="etiqueta etiqueta-pendiente">Pendiente</span>
@@ -444,6 +458,14 @@
           <button mat-icon-button color="primary" *ngIf="!a.cancelada"
                   title="Reimprimir (mismo folio)" (click)="reimprimirAviso(a)">
             <mat-icon>print</mat-icon>
+          </button>
+          <button mat-icon-button color="primary" *ngIf="!a.cancelada && !a.aguaUsuarioId"
+                  title="Corregir el nombre de esta persona" (click)="cambiarNombre(a)">
+            <mat-icon>edit</mat-icon>
+          </button>
+          <button mat-icon-button color="accent" *ngIf="!a.cancelada && !a.aguaUsuarioId"
+                  title="Esta persona no tiene usuario: ligarla a uno existente o darla de alta" (click)="vincularUsuario(a)">
+            <mat-icon>person_add</mat-icon>
           </button>
           <button mat-icon-button color="primary" *ngIf="!a.cancelada && !a.atendido && !tieneSegundoPosterior(a)"
                   title="Cambiar fecha de presentación" (click)="cambiarFechaPresentacion(a)">

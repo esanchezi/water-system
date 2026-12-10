@@ -44,7 +44,7 @@ export class AvisoAdeudoEntregaDialogComponent implements OnInit {
   fechaPresentacion = '';
   nombreReceptor = '';
   parentescoReceptor = '';
-  nombreNotificador = '';
+  nombreNotificador = 'Elizabeth Sánchez';
   nombreTestigo1 = '';
   nombreTestigo2 = '';
 
@@ -64,18 +64,49 @@ export class AvisoAdeudoEntregaDialogComponent implements OnInit {
   folioReciboVinculado: number | null = null;
 
   get requiereFotos(): boolean {
-    return this.tipoEntrega === 'NO_ENCONTRADO' || this.tipoEntrega === 'SE_NEGO' || this.data.soloVerFotos === true;
+    // Las fotos son opcionales en cualquier entrega (ej. foto de la carta firmada si no quedó copia).
+    return !!this.tipoEntrega || this.data.soloVerFotos === true;
+  }
+
+  // El usuario no recibió el aviso pero se comprometió a presentarse un día:
+  // esa fecha ACORDADA se guarda aparte del día que pide el Comité.
+  get esCompromiso(): boolean {
+    return this.tipoEntrega === 'COMPROMISO';
+  }
+
+  // Fecha negociada con el usuario: obligatoria con COMPROMISO, opcional si
+  // se entregó/atendió (titular, otra persona, se negó).
+  fechaAcordada = '';
+  // Fecha LOCAL de hoy (toISOString da la de UTC: de noche ya sería "mañana").
+  get minDiaAcordado(): string {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  get pideFechaAcordada(): boolean {
+    return this.esCompromiso || ['TITULAR', 'OTRA_PERSONA', 'SE_NEGO'].includes(this.tipoEntrega);
+  }
+
+  onTipoEntregaChange(): void {
+    if (this.data.aviso?.diaPresentacionPendiente && !this.fechaPresentacion) {
+      this.fechaPresentacion = this.minDiaPresentacion;
+    }
+  }
+
+  // Día que PIDE el Comité (solo cartas impresas con el mes).
+  get pideFechaPresentacion(): boolean {
+    return this.pideDiaPresentacion;
   }
 
   get esAbono(): boolean {
     return this.tipoEntrega === 'ABONO';
   }
 
-  // Solo cuando la carta se imprimió únicamente con el mes y la entrega sí
-  // se concretó (se recibió): ahí se fija el día real de presentación.
+  // Cuando la carta se imprimió únicamente con el mes: al registrar la
+  // entrega (recibida, se negó o no se encontró; salvo ABONO) se fija el día
+  // real de presentación.
   get pideDiaPresentacion(): boolean {
     return this.data.aviso.diaPresentacionPendiente === true
-      && (this.tipoEntrega === 'TITULAR' || this.tipoEntrega === 'OTRA_PERSONA');
+      && !!this.tipoEntrega && this.tipoEntrega !== 'ABONO';
   }
 
   get mesPresentacion(): string {
@@ -83,8 +114,16 @@ export class AvisoAdeudoEntregaDialogComponent implements OnInit {
   }
 
   get minDiaPresentacion(): string {
-    const hoy = new Date().toISOString().substring(0, 10);
+    // Fecha LOCAL (toISOString da la de UTC: de noche ya sería "mañana").
+    const d = new Date();
+    const hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     return this.mesPresentacion > hoy.substring(0, 7) ? this.mesPresentacion + '-01' : hoy;
+  }
+
+  // Si se negaron a recibir o a firmar, se anota (opcional) quién atendió, para
+  // poder identificarlo después (ej. "el propio titular se negó a firmar").
+  get pideQuienAtendio(): boolean {
+    return this.tipoEntrega === 'SE_NEGO';
   }
 
   get requiereReceptor(): boolean {
@@ -101,7 +140,8 @@ export class AvisoAdeudoEntregaDialogComponent implements OnInit {
     if (!this.tipoEntrega || !this.nombreNotificador.trim()) return false;
     if (this.requiereReceptor && (!this.nombreReceptor.trim() || !this.parentescoReceptor.trim())) return false;
     if (this.requiereTestigos && !this.nombreTestigo1.trim()) return false;
-    if (this.pideDiaPresentacion && !this.fechaPresentacion) return false;
+    if (this.pideFechaPresentacion && !this.fechaPresentacion) return false;
+    if (this.esCompromiso && !this.fechaAcordada) return false;
     return true;
   }
 
@@ -113,6 +153,13 @@ export class AvisoAdeudoEntregaDialogComponent implements OnInit {
   ) { }
 
   ngOnInit(): void {
+    // Día de presentación: por default el día de la captura (hoy); si la carta
+    // es de un mes futuro, el primer día de ese mes (el mínimo permitido).
+    if (this.pideDiaPresentacion || this.data.aviso?.diaPresentacionPendiente) {
+      const d = new Date();
+      const hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      this.fechaPresentacion = this.minDiaPresentacion > hoy ? this.minDiaPresentacion : hoy;
+    }
     this.cargarFotos();
   }
 
@@ -186,13 +233,14 @@ export class AvisoAdeudoEntregaDialogComponent implements OnInit {
 
     const datos: AvisoAdeudoEntregaModel = {
       tipoEntrega: this.tipoEntrega,
-      nombreReceptor: this.requiereReceptor ? this.nombreReceptor.trim() : undefined,
-      parentescoReceptor: this.requiereReceptor ? this.parentescoReceptor.trim() : undefined,
+      nombreReceptor: (this.requiereReceptor || this.pideQuienAtendio) && this.nombreReceptor.trim() ? this.nombreReceptor.trim() : undefined,
+      parentescoReceptor: (this.requiereReceptor || this.pideQuienAtendio) && this.parentescoReceptor.trim() ? this.parentescoReceptor.trim() : undefined,
       nombreNotificador: this.nombreNotificador.trim(),
       nombreTestigo1: this.nombreTestigo1.trim() || undefined,
       nombreTestigo2: this.nombreTestigo2.trim() || undefined,
       comentarioEntrega: this.comentarioEntrega.trim() || undefined,
-      fechaPresentacion: this.pideDiaPresentacion ? this.fechaPresentacion : undefined,
+      fechaPresentacion: this.pideFechaPresentacion ? this.fechaPresentacion : undefined,
+      fechaPresentacionAcordada: this.pideFechaAcordada && this.fechaAcordada ? this.fechaAcordada : undefined,
       folioReciboVinculado: this.esAbono && this.folioReciboVinculado ? this.folioReciboVinculado : undefined,
       // OJO: se manda como fecha/hora "naive" (sin Z ni offset) a propósito
       // -- convertir con new Date(...).toISOString() la anclaba en UTC

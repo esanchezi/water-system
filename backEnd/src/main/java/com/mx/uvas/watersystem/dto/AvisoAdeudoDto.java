@@ -33,6 +33,7 @@ public class AvisoAdeudoDto implements Serializable {
     // Si la fecha se reprogramó: la que traía impresa la carta original, y
     // cuándo/por qué se cambió -- ver AvisoAdeudoEntity.
     private LocalDate fechaPresentacionOriginal;
+    private LocalDate fechaPresentacionAcordada;
     private LocalDateTime dateCambioFechaPresentacion;
     private String comentarioCambioFechaPresentacion;
     private LocalDateTime dateAdd;
@@ -79,6 +80,7 @@ public class AvisoAdeudoDto implements Serializable {
     private LocalDate fechaCompromiso;
     // Convenio formal ligado (si lo hay) -- ver AvisoAdeudoEntity.aguaConvenioId.
     private Integer aguaConvenioId;
+    private Integer convenioIncumplidoId;
     // Segundo aviso de persona sin usuario: folio del Primer aviso de origen.
     private Integer folioAvisoOrigen;
     // Ciclo al que pertenece la carta: folio de su Primer aviso (el Segundo

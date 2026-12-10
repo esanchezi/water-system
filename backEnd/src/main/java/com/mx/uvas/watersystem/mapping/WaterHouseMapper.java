@@ -32,6 +32,17 @@ public class WaterHouseMapper {
     public WaterUserDto waterUserEntityToDto(WaterUserEntity entity) {
         var response = new WaterUserDto();
         BeanUtils.copyProperties(entity,response);
+        // Para el detalle de usuarios de cada casa (lista de Casas).
+        if (entity.getEstatusComite() != null) {
+            CatalogOptionsDto estatusComite = new CatalogOptionsDto();
+            BeanUtils.copyProperties(entity.getEstatusComite(), estatusComite);
+            response.setEstatusComite(estatusComite);
+        }
+        if (entity.getFrecuenciaPago() != null) {
+            CatalogOptionsDto frecuenciaPago = new CatalogOptionsDto();
+            BeanUtils.copyProperties(entity.getFrecuenciaPago(), frecuenciaPago);
+            response.setFrecuenciaPago(frecuenciaPago);
+        }
         if (entity.getPerson() != null){
             var person = new PersonDto();
             BeanUtils.copyProperties(entity.getPerson(),person);
@@ -49,6 +60,12 @@ public class WaterHouseMapper {
                 .nombre(dto.getNombre())
                 .catCalle(calle)
                 .lado(dto.getLado())
+                .tipo(dto.getTipo())
+                .sinToma(dto.getSinToma())
+                .svPano(dto.getSvPano())
+                .svHeading(dto.getSvHeading())
+                .svPitch(dto.getSvPitch())
+                .svZoom(dto.getSvZoom())
                 .lat(dto.getLat())
                 .lng(dto.getLng())
                 .observaciones(dto.getObservaciones())

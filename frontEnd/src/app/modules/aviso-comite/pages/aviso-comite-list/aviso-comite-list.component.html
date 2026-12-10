@@ -1,0 +1,192 @@
+<mat-card class="tarjeta-encabezado">
+  <h2>Aviso del Comité</h2>
+  <p class="hint">
+    Carta general del Comité: revisión de usuario, arreglos de toma, etc. Captura el asunto, el motivo y la
+    resolución (puedes generar varias por usuario; no genera cargo), y descarga el PDF listo para imprimir
+    (folio consecutivo incluido). Con un plazo opcional puedes darle seguimiento: si no se cumple, procede
+    corte o lo que aplique.
+  </p>
+
+  <mat-card-content>
+    <div class="fila-filtros">
+      <mat-form-field appearance="fill" class="campo-usuario">
+        <mat-label>N° de usuario o nombre</mat-label>
+        <input matInput placeholder="Escribe el N° de usuario o nombre"
+               [formControl]="usuarioSearchCtrl"
+               [matAutocomplete]="usuarioAuto" />
+        <mat-autocomplete #usuarioAuto="matAutocomplete" [displayWith]="displayUsuario" (optionSelected)="onUsuarioSeleccionado($event)">
+          <mat-option *ngFor="let u of usuarioSearchResults" [value]="u">
+            N° {{ u.noUsuario }} - {{ u.nombreCompleto }}<small *ngIf="$any(u).calle || $any(u).casaTexto" style="opacity:.7"> · {{ $any(u).calle }}{{ $any(u).casaTexto ? ' #' + $any(u).casaTexto : '' }}</small>
+          </mat-option>
+        </mat-autocomplete>
+      </mat-form-field>
+
+      <mat-form-field appearance="fill" style="width: 280px;">
+        <mat-label>Asunto (título de la carta)</mat-label>
+        <input matInput [(ngModel)]="asunto" placeholder="Ej. Revisión de usuario, Reparación de toma" required>
+      </mat-form-field>
+
+      <mat-form-field appearance="fill" style="width: 190px;">
+        <mat-label>Plazo para cumplir (opcional)</mat-label>
+        <input matInput type="date" [(ngModel)]="fechaLimite">
+      </mat-form-field>
+    </div>
+
+    <div class="fila-filtros">
+      <mat-form-field appearance="fill" style="width: 100%;">
+        <mat-label>Motivo del aviso (duda de pago, reporte de padrón, cuenta pendiente, arreglo de toma...)</mat-label>
+        <textarea matInput #txtMotivo rows="2" [(ngModel)]="motivo" maxlength="1000"></textarea>
+      </mat-form-field>
+    </div>
+
+    <div class="fila-filtros">
+      <mat-form-field appearance="fill" style="width: 100%;">
+        <mat-label>Resolución del Comité / recomendación</mat-label>
+        <textarea matInput #txtResolucion rows="6" [(ngModel)]="resolucion" maxlength="4000" required></textarea>
+        <mat-hint>Se respetan los saltos de línea. Para negritas: selecciona el texto y pulsa B (o escribe **texto**).</mat-hint>
+      </mat-form-field>
+    </div>
+    <div class="fila-filtros" style="margin-top:-4px;">
+      <button mat-stroked-button type="button" (click)="negrita(txtResolucion, 'resolucion')" title="Negrita en la resolución (selecciona texto primero)">
+        <mat-icon>format_bold</mat-icon> Negrita en resolución
+      </button>
+      <button mat-stroked-button type="button" (click)="negrita(txtMotivo, 'motivo')" title="Negrita en el motivo (selecciona texto primero)">
+        <mat-icon>format_bold</mat-icon> Negrita en motivo
+      </button>
+    </div>
+
+    <div class="fila-filtros">
+      <button mat-raised-button color="primary" (click)="generarAviso()" [disabled]="generando || !formularioValido">
+        <mat-icon>picture_as_pdf</mat-icon>
+        {{ generando ? 'Generando...' : 'Generar aviso' }}
+      </button>
+    </div>
+
+    <p class="hint" *ngIf="usuarioSeleccionado">
+      Usuario seleccionado: N° {{ usuarioSeleccionado.noUsuario }} - {{ usuarioSeleccionado.nombreCompleto }}<small *ngIf="$any(usuarioSeleccionado).calle || $any(usuarioSeleccionado).casaTexto" style="opacity:.7"> · {{ $any(usuarioSeleccionado).calle }}{{ $any(usuarioSeleccionado).casaTexto ? ' #' + $any(usuarioSeleccionado).casaTexto : '' }}</small>
+    </p>
+  </mat-card-content>
+</mat-card>
+
+<mat-accordion class="acordeon-historial">
+  <mat-expansion-panel class="panel-claro" expanded="true">
+    <mat-expansion-panel-header>
+      <mat-panel-title>Historial de avisos generados</mat-panel-title>
+    </mat-expansion-panel-header>
+
+    <p class="hint" *ngIf="cargandoHistorial">Cargando historial...</p>
+
+    <mat-form-field *ngIf="!cargandoHistorial" appearance="outline" style="width: 150px;" title="Busca por folio entre las cartas (aunque estén canceladas)">
+        <mat-label>Buscar folio</mat-label>
+        <input matInput type="number" min="1" [(ngModel)]="filtroFolio" placeholder="Ej. 59">
+      </mat-form-field>
+
+      <mat-checkbox *ngIf="!cargandoHistorial" [(ngModel)]="mostrarCanceladas" class="chk-canceladas">
+      Mostrar cancelados
+    </mat-checkbox>
+
+    <table mat-table [dataSource]="historialVisible" class="tabla-historial" *ngIf="!cargandoHistorial">
+      <ng-container matColumnDef="folioNotificacion">
+        <th mat-header-cell *matHeaderCellDef>Folio</th>
+        <td mat-cell *matCellDef="let a">{{ a.folioNotificacion }}</td>
+      </ng-container>
+      <ng-container matColumnDef="noUsuario">
+        <th mat-header-cell *matHeaderCellDef>N° Usuario</th>
+        <td mat-cell *matCellDef="let a">
+          <a *ngIf="a.aguaUsuarioId; else soloNoUsuario"
+             (click)="irADetalleUsuario(a.aguaUsuarioId)"
+             style="text-decoration: underline; cursor: pointer;"
+             title="Ver ficha completa del usuario">{{ a.noUsuario }}</a>
+          <ng-template #soloNoUsuario>{{ a.noUsuario }}</ng-template>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="nombreUsuarioTitular">
+        <th mat-header-cell *matHeaderCellDef>Usuario</th>
+        <td mat-cell *matCellDef="let a">{{ a.noUsuario }} - {{ a.nombreUsuarioTitular }}</td>
+      </ng-container>
+      <ng-container matColumnDef="noCasaTexto">
+        <th mat-header-cell *matHeaderCellDef>N° Casa</th>
+        <td mat-cell *matCellDef="let a">{{ a.noCasaTexto || a.noCasa || '--' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="domicilioToma">
+        <th mat-header-cell *matHeaderCellDef>Domicilio</th>
+        <td mat-cell *matCellDef="let a">{{ a.domicilioToma || '--' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="asunto">
+        <th mat-header-cell *matHeaderCellDef>Asunto</th>
+        <td mat-cell *matCellDef="let a" [title]="(a.motivo || '') + (a.resolucion ? ' -- ' + a.resolucion : '')">{{ a.asunto || '--' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="fechaLimite">
+        <th mat-header-cell *matHeaderCellDef>Plazo</th>
+        <td mat-cell *matCellDef="let a">{{ a.fechaLimite ? formatearFechaNaive(a.fechaLimite) : '--' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="seguimiento">
+        <th mat-header-cell *matHeaderCellDef>Seguimiento</th>
+        <td mat-cell *matCellDef="let a">
+          <span *ngIf="a.cancelado">--</span>
+          <ng-container *ngIf="!a.cancelado">
+            <span *ngIf="a.resultado" class="etiqueta"
+                  [class.etiqueta-entregada]="a.resultado === 'CUMPLIO'"
+                  [class.etiqueta-cancelada]="a.resultado === 'NO_CUMPLIO'"
+                  [class.etiqueta-pendiente]="a.resultado === 'OTRO'"
+                  [title]="a.comentarioResultado || ''">{{ etiquetaResultado(a.resultado) }}</span>
+            <span *ngIf="!a.resultado && a.plazoVencido" class="etiqueta etiqueta-cancelada">Plazo vencido -- sin resultado</span>
+            <span *ngIf="!a.resultado && !a.plazoVencido" class="etiqueta etiqueta-pendiente">Pendiente</span>
+          </ng-container>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="dateAdd">
+        <th mat-header-cell *matHeaderCellDef>Generado</th>
+        <td mat-cell *matCellDef="let a">{{ a.dateAdd | date:'dd/MM/yyyy HH:mm' }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="entrega">
+        <th mat-header-cell *matHeaderCellDef>Entrega</th>
+        <td mat-cell *matCellDef="let a">
+          <span *ngIf="a.cancelado" class="etiqueta etiqueta-cancelada">Cancelado</span>
+          <span *ngIf="!a.cancelado && a.entregado"
+                class="etiqueta etiqueta-entregada"
+                [title]="etiquetaTipoEntrega(a.tipoEntrega) + (a.nombreReceptor ? (' -- Recibió: ' + a.nombreReceptor + ' (' + a.parentescoReceptor + ')') : '')">
+            Entregado {{ formatearFechaNaive(a.fechaEntrega) }}
+          </span>
+          <span *ngIf="!a.cancelado && !a.entregado" class="etiqueta etiqueta-pendiente">Pendiente</span>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="acciones">
+        <th mat-header-cell *matHeaderCellDef>Acciones</th>
+        <td mat-cell *matCellDef="let a">
+          <button mat-icon-button color="primary" *ngIf="!a.cancelado && !a.entregado"
+                  title="Marcar como entregado" (click)="registrarEntrega(a)">
+            <mat-icon>mark_email_read</mat-icon>
+          </button>
+          <button mat-icon-button color="primary" *ngIf="!a.cancelado && a.entregado"
+                  title="Seguimiento: cumplió / no cumplió" (click)="registrarResultado(a)">
+            <mat-icon>fact_check</mat-icon>
+          </button>
+          <button mat-icon-button color="accent"
+                  title="Fotos de evidencia -- agregar o ver en cualquier momento" (click)="verEvidenciaFotografica(a)">
+            <mat-icon>photo_library</mat-icon>
+          </button>
+          <button mat-icon-button color="primary" *ngIf="!a.cancelado"
+                  title="Reimprimir (mismo folio)" (click)="reimprimirAviso(a)">
+            <mat-icon>print</mat-icon>
+          </button>
+          <button mat-icon-button color="warn" *ngIf="!a.cancelado"
+                  title="Cancelar" (click)="cancelarAviso(a)">
+            <mat-icon>cancel</mat-icon>
+          </button>
+          <button mat-icon-button color="primary" *ngIf="a.cancelado"
+                  title="Reactivar" (click)="reactivarAviso(a)">
+            <mat-icon>restore</mat-icon>
+          </button>
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="historialColumns"></tr>
+      <tr mat-row *matRowDef="let row; columns: historialColumns" [class.fila-cancelada]="row.cancelado"></tr>
+    </table>
+
+    <p class="hint" *ngIf="!cargandoHistorial && historialVisible.length === 0">Sin avisos generados todavía.</p>
+  </mat-expansion-panel>
+</mat-accordion>

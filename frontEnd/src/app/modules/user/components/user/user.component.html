@@ -42,7 +42,7 @@
             </mat-form-field>
         </div>
         <div>
-            <mat-form-field hintLabel="N° de casa" appearance="fill">
+            <mat-form-field hintLabel="N°, lado (2-D) o nombre de casa" appearance="fill">
                 <mat-label>Casa</mat-label>
                 <input matInput [(ngModel)]="casaNoFiltro" (keyup)="aplicarFiltro()">
             </mat-form-field>
@@ -51,6 +51,9 @@
     <mat-card-header >
         <div class="right">
             <ul>
+                <li>
+                   <button mat-stroked-button color="primary" (click)="limpiarFiltros()" [disabled]="!hayFiltros"> <mat-icon>filter_alt_off</mat-icon> Limpiar filtros</button>
+                </li>
                 <li>
                    <button mat-raised-button color="primary" (click)="openUserDialog();"> Agregar Usuario</button> 
                 </li>
@@ -90,7 +93,7 @@
             <!--name column-->
             <ng-container matColumnDef="casa">
                 <th mat-header-cell *matHeaderCellDef> Casa</th>
-                <td mat-cell *matCellDef="let element" >  {{ element.casa || '-' }} </td>
+                <td mat-cell *matCellDef="let element" >  {{ element.casa || '-' }}<span *ngIf="element.casaNo != null" class="hint"> ({{ element.casaNo }}{{ element.casaLado ? '-' + element.casaLado : '' }})</span> </td>
             </ng-container>
 
             <!--description column-->

@@ -68,6 +68,11 @@ public class WaterEgresoEntity implements Serializable {
     @JoinColumn(name = "tipo_comprobante_id")
     private CatalogOptionsEntity tipoComprobante;
 
+    // Proyecto/obra al que se asigna el gasto (informativo, opcional).
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "proyecto_id")
+    private WaterProyectoEntity proyecto;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "persona_id")
     private PersonEntity persona;

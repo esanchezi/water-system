@@ -95,7 +95,7 @@ export class AvisoInformativoAdeudoListComponent implements OnInit {
     const urlTree = this.router.createUrlTree(['dashboard/detailsUser'], {
       queryParams: { element: JSON.stringify({ usuarioId: aguaUsuarioId }) }
     });
-    window.open(this.router.serializeUrl(urlTree), '_blank');
+    window.open(window.location.pathname + '#' + this.router.serializeUrl(urlTree), '_blank');
   }
 
   ngOnInit(): void {

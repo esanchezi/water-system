@@ -62,6 +62,7 @@ public class ResumenAnualService implements IResumenAnualService {
         double efectivo = 0d;
         double egresosLuz = 0d;
         double egresosMantenimiento = 0d;
+        double egresosPendientes = 0d;
 
         double egresos() {
             return egresosLuz + egresosMantenimiento;
@@ -134,6 +135,18 @@ public class ResumenAnualService implements IResumenAnualService {
                 }
             }
 
+            // Gastos sueltos aun sin vale: tambien son dinero que ya salio de caja.
+            for (WaterEgresoEntity gasto : waterEgresoRepository.findGastosPendientes()) {
+                if (gasto.getFechaPago() == null) continue;
+                MesAcumulado acc = porAnioMes
+                        .computeIfAbsent(gasto.getFechaPago().getYear(), k -> new TreeMap<>())
+                        .computeIfAbsent(gasto.getFechaPago().getMonthValue(), k -> new MesAcumulado());
+                double monto = gasto.getMonto() != null ? gasto.getMonto() : 0d;
+                String nombre = gasto.getConcepto() != null ? gasto.getConcepto().getNombre() : null;
+                if (esLuz(nombre)) acc.egresosLuz += monto; else acc.egresosMantenimiento += monto;
+                acc.egresosPendientes += monto;
+            }
+
             List<ResumenAnualFilaDto> filas = new ArrayList<>();
             double saldoAnterior = SALDO_INICIAL_HISTORICO;
 
@@ -142,6 +155,7 @@ public class ResumenAnualService implements IResumenAnualService {
                 double totalRecibosCaja = 0d;
                 double totalEfectivo = 0d;
                 double totalEgresos = 0d;
+                double saldoCorriente = inicial;
 
                 List<ResumenAnualMesDto> mesesDto = new ArrayList<>();
                 List<ResumenAnualCategoriaMesDto> categoriasDto = new ArrayList<>();
@@ -158,6 +172,10 @@ public class ResumenAnualService implements IResumenAnualService {
                     mesDto.setEfectivo(acc.efectivo);
                     mesDto.setEgresos(acc.egresos());
                     mesDto.setTotalMes(acc.totalMes());
+                    mesDto.setSaldoInicial(saldoCorriente);
+                    saldoCorriente += acc.efectivo - acc.egresos();
+                    mesDto.setSaldoFinal(saldoCorriente);
+                    mesDto.setEgresosPendientes(acc.egresosPendientes);
                     mesesDto.add(mesDto);
 
                     ResumenAnualCategoriaMesDto catDto = new ResumenAnualCategoriaMesDto();

@@ -8,7 +8,7 @@
   <div class="campos" *ngIf="!data.soloVerFotos">
     <mat-form-field appearance="fill" class="w-100">
       <mat-label>¿Qué pasó al entregar? (marcar lo que corresponda)</mat-label>
-      <mat-select [(ngModel)]="tipoEntrega">
+      <mat-select [(ngModel)]="tipoEntrega" (selectionChange)="onTipoEntregaChange()">
         <mat-option *ngFor="let t of tiposEntrega" [value]="t.valor">{{ t.etiqueta }}</mat-option>
       </mat-select>
     </mat-form-field>
@@ -23,10 +23,16 @@
       <input matInput type="time" [(ngModel)]="horaEntrega">
     </mat-form-field>
 
-    <mat-form-field appearance="fill" class="w-100" *ngIf="pideDiaPresentacion">
+    <mat-form-field appearance="fill" class="w-100" *ngIf="pideFechaPresentacion">
       <mat-label>Día en que debe presentarse en el Comité</mat-label>
       <input matInput type="date" [(ngModel)]="fechaPresentacion" [min]="minDiaPresentacion">
-      <mat-hint>La carta se imprimió solo con el mes ({{ mesPresentacion }}): captura aquí el día que se le indicó</mat-hint>
+      <mat-hint>La carta se imprimió solo con el mes ({{ mesPresentacion }}): captura aquí el día que pide el Comité</mat-hint>
+    </mat-form-field>
+
+    <mat-form-field appearance="fill" class="w-100" *ngIf="pideFechaAcordada">
+      <mat-label>{{ esCompromiso ? 'Fecha en que el usuario se comprometió a presentarse' : 'Fecha acordada con el usuario para presentarse (opcional)' }}</mat-label>
+      <input matInput type="date" [(ngModel)]="fechaAcordada" [min]="minDiaAcordado">
+      <mat-hint>Es la fecha negociada con el usuario; no cambia el día que pide el Comité</mat-hint>
     </mat-form-field>
 
     <ng-container *ngIf="requiereReceptor">
@@ -38,6 +44,17 @@
       <mat-form-field appearance="fill" class="w-100">
         <mat-label>¿Qué es del titular?</mat-label>
         <input matInput [(ngModel)]="parentescoReceptor" placeholder="Ej. esposa, hijo, inquilino...">
+      </mat-form-field>
+    </ng-container>
+
+    <ng-container *ngIf="pideQuienAtendio">
+      <mat-form-field appearance="fill" class="w-100">
+        <mat-label>¿Quién atendió y se negó? (opcional)</mat-label>
+        <input matInput [(ngModel)]="nombreReceptor" placeholder="Nombre de la persona que atendió">
+      </mat-form-field>
+      <mat-form-field appearance="fill" class="w-100">
+        <mat-label>¿Qué es del titular? (opcional)</mat-label>
+        <input matInput [(ngModel)]="parentescoReceptor" placeholder="Escribe 'Titular' si fue el propio titular">
       </mat-form-field>
     </ng-container>
 
@@ -71,8 +88,8 @@
   </div>
 
   <div class="fotos-respaldo" *ngIf="requiereFotos">
-    <h4>Fotos de respaldo</h4>
-    <p class="hint">Evidencia de que se buscó al usuario (ej. foto de la puerta/casa al momento de la visita).</p>
+    <h4>Fotos de respaldo (opcionales)</h4>
+    <p class="hint">Evidencia de la entrega (ej. foto de la carta firmada de recibido, o de la puerta/casa si no se encontró al usuario).</p>
 
     <div class="galeria-fotos">
       <div class="miniatura-foto" *ngFor="let foto of fotos">

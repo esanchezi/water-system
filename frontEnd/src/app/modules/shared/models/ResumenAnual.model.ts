@@ -9,6 +9,9 @@ export interface ResumenAnualMesModel {
   recibosCaja: number;
   efectivo: number;
   egresos: number;
+  saldoInicial?: number;
+  saldoFinal?: number;
+  egresosPendientes?: number;
 }
 
 export interface ResumenAnualCategoriaMesModel {

@@ -33,4 +33,7 @@ public class AvisoAdeudoEntregaRequestDto implements Serializable {
     // solo con el mes). Se captura al entregar; si viene, cierra el "día por
     // definir" de la carta.
     private LocalDate fechaPresentacion;
+    // Fecha negociada con el usuario para presentarse (opcional; con tipoEntrega
+    // COMPROMISO es la razón de ser de esa opción). No sustituye al día que pide el Comité.
+    private LocalDate fechaPresentacionAcordada;
 }

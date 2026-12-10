@@ -48,6 +48,8 @@ public class WaterReceiptService implements IWaterReceiptService {
     private final IWaterUserChargeRepository waterUserChargeRepository;
     private final IWaterUserChargePaymentRepository waterUserChargePaymentRepository;
     private final IWaterAgreementRepository waterAgreementRepository;
+    private final AvisoAdeudoService avisoAdeudoService;
+    private final AdeudoLuzService adeudoLuzService;
 
     @Override
     @Transactional
@@ -113,6 +115,7 @@ public class WaterReceiptService implements IWaterReceiptService {
         guardarAniosPagados(request.getAniosPagados(), user);
         guardarAbonosACargos(abonosPendientes, receiptPersist);
         aplicarConvenioDelRecibo(request, receiptPersist, user);
+        verificarLineas(request, receiptPersist, "creado");
         log.info("Receipt saved id:{}",receiptPersist.getAguaReciboId());
 
         return waterReceiptMapper.entityToDto(receiptPersist);
@@ -131,6 +134,7 @@ public class WaterReceiptService implements IWaterReceiptService {
                 ? recibo.getFecha().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) : "")
                 + " · recibo " + recibo.getNoFolio() + "] ";
 
+        WaterAgreementEntity convenioFinal = null;
         Integer convenioId = request.getAguaConvenioId() != null ? request.getAguaConvenioId() : recibo.getAguaConvenioId();
         if (convenioId != null) {
             Optional<WaterAgreementEntity> opt = waterAgreementRepository.findById(convenioId);
@@ -144,14 +148,15 @@ public class WaterReceiptService implements IWaterReceiptService {
                     waterAgreementRepository.save(c);
                 }
                 waterReceiptRepository.save(recibo);
+                convenioFinal = c;
             }
-            return;
-        }
-        if (Boolean.TRUE.equals(request.getCrearConvenio()) && !texto.isEmpty()) {
+        } else if (Boolean.TRUE.equals(request.getCrearConvenio())) {
+            // Se crea aunque el comentario venga vacío: antes, sin comentario,
+            // no se guardaba nada y no había manera de saberlo.
             WaterAgreementEntity nuevo = WaterAgreementEntity.builder()
                     .fecha(recibo.getFecha())
                     .motivo("Acuerdo registrado en el recibo folio " + recibo.getNoFolio())
-                    .comentario(texto)
+                    .comentario(texto.isEmpty() ? null : texto)
                     .fechaCompromisoPago(request.getConvenioFechaCompromiso())
                     .origen("RECIBO")
                     .estatus(1)
@@ -159,8 +164,51 @@ public class WaterReceiptService implements IWaterReceiptService {
                     .dateAdd(LocalDateTime.now())
                     .waterUser(user)
                     .build();
-            recibo.setAguaConvenioId(waterAgreementRepository.save(nuevo).getAguaConvenioId());
+            convenioFinal = waterAgreementRepository.save(nuevo);
+            recibo.setAguaConvenioId(convenioFinal.getAguaConvenioId());
             waterReceiptRepository.save(recibo);
+        }
+
+        // Fecha compromiso: si se captura, se (re)define también en un convenio existente.
+        if (convenioFinal != null && request.getConvenioFechaCompromiso() != null
+                && !request.getConvenioFechaCompromiso().equals(convenioFinal.getFechaCompromisoPago())) {
+            convenioFinal.setFechaCompromisoPago(request.getConvenioFechaCompromiso());
+            waterAgreementRepository.save(convenioFinal);
+        }
+
+        // Adeudo del convenio: el capturado; si falta, el de la carta ligada o el calculado.
+        if (convenioFinal != null) {
+            if (request.getConvenioAdeudo() != null) {
+                convenioFinal.setAdeudo(request.getConvenioAdeudo());
+                waterAgreementRepository.save(convenioFinal);
+            } else if (convenioFinal.getAdeudo() == null) {
+                Double calculado = null;
+                if (request.getAvisoAdeudoIdConvenio() != null) {
+                    calculado = avisoAdeudoService.adeudoDeCarta(request.getAvisoAdeudoIdConvenio());
+                }
+                if (calculado == null) {
+                    try {
+                        calculado = adeudoLuzService.calcularParaUsuarios(List.of(user.getAguaUsuarioId())).stream()
+                                .findFirst().map(d -> d.getAdeudoTotal()).orElse(null);
+                    } catch (Exception e) {
+                        log.warn("No se pudo calcular el adeudo del convenio: {}", e.getMessage());
+                    }
+                }
+                if (calculado != null) {
+                    convenioFinal.setAdeudo(calculado);
+                    waterAgreementRepository.save(convenioFinal);
+                }
+            }
+        }
+
+        // Liga el convenio a la carta elegida (se cierra por convenio y el
+        // convenio queda con su folio/ciclo, para generar la 2da si incumple).
+        if (convenioFinal != null && request.getAvisoAdeudoIdConvenio() != null) {
+            boolean ligado = avisoAdeudoService.ligarConvenioDeRecibo(request.getAvisoAdeudoIdConvenio(), convenioFinal);
+            if (!ligado) {
+                log.warn("No se pudo ligar el convenio {} a la carta {} (otra persona o cancelada)",
+                        convenioFinal.getAguaConvenioId(), request.getAvisoAdeudoIdConvenio());
+            }
         }
     }
 
@@ -181,6 +229,12 @@ public class WaterReceiptService implements IWaterReceiptService {
             waterUserChargePaymentRepository.save(abono);
             log.info("Abono de {} aplicado al cargo {} desde el recibo {}",
                     abono.getMontoAplicado(), abono.getCargo().getAguaUsuarioCargoId(), receiptPersist.getNoFolio());
+            try {
+                avisoAdeudoService.cartaCobradaPorCargo(abono.getCargo(), abono.getAguaUsuarioCargoPagoId(),
+                        abono.getMontoAplicado() != null ? abono.getMontoAplicado() : 0d, receiptPersist.getNoFolio());
+            } catch (Exception e) {
+                log.warn("No se pudo marcar la carta como cobrada: {}", e.getMessage());
+            }
         }
     }
 
@@ -224,6 +278,17 @@ public class WaterReceiptService implements IWaterReceiptService {
                 .userIdAdd(1)
                 .dateAdd(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS))
                 .build();
+    }
+
+    // Diagnóstico: avisa en el log si el recibo guardado trae menos líneas que las recibidas.
+    private void verificarLineas(WaterReceiptDto request, WaterReceiptEntity guardado, String accion) {
+        int recibidas = request.getWaterReceiptPayment() != null ? request.getWaterReceiptPayment().size() : 0;
+        int guardadas = guardado.getWaterReceiptPayment() != null ? guardado.getWaterReceiptPayment().size() : 0;
+        if (recibidas != guardadas) {
+            log.error("Recibo {} {}: llegaron {} líneas y quedaron {}", guardado.getNoFolio(), accion, recibidas, guardadas);
+        } else {
+            log.info("Recibo {} {} con {} líneas", guardado.getNoFolio(), accion, guardadas);
+        }
     }
 
     private LocalDateTime fechaPagoDeLinea(WaterReceiptPaymentDto paymentDto) {
@@ -302,6 +367,7 @@ public class WaterReceiptService implements IWaterReceiptService {
             waterUserChargePaymentRepository.saveAll(relig);
             guardarAbonosACargos(abonosPendientes, receiptPersist);
             aplicarConvenioDelRecibo(request, receiptPersist, user);
+            verificarLineas(request, receiptPersist, "actualizado");
             log.info("Receipt updated id:{}", receiptPersist.getAguaReciboId());
 
             response.setData(List.of(waterReceiptMapper.entityToDto(receiptPersist)));

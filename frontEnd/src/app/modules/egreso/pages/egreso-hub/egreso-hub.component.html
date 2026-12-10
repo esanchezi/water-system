@@ -1,0 +1,50 @@
+<mat-tab-group class="tabs-pro" [(selectedIndex)]="pestana" animationDuration="0ms" mat-stretch-tabs="false">
+
+  <mat-tab>
+    <ng-template mat-tab-label><span class="tab-label"><mat-icon>fact_check</mat-icon>1. Gastos del mes</span></ng-template>
+    <ng-template matTabContent>
+      <p class="flujo">Captura cada pago conforme lo haces. Cuando termines el mes (o el grupo de pagos), selecciónalos y pulsa <strong>Emitir vale</strong>.</p>
+      <app-egreso-gastos></app-egreso-gastos>
+    </ng-template>
+  </mat-tab>
+
+  <mat-tab>
+    <ng-template mat-tab-label><span class="tab-label"><mat-icon>receipt_long</mat-icon>2. Vales</span></ng-template>
+    <ng-template matTabContent>
+      <p class="flujo">Vales emitidos. Aquí revisas, marcas como revisado / validado y puedes crear un vale directo de un solo pago.</p>
+      <app-egreso-vales></app-egreso-vales>
+    </ng-template>
+  </mat-tab>
+
+  <mat-tab>
+    <ng-template mat-tab-label><span class="tab-label"><mat-icon>list_alt</mat-icon>Todos los gastos</span></ng-template>
+    <ng-template matTabContent>
+      <p class="flujo">Lista de todos los gastos (de vales, pendientes y vales de un solo pago), con filtros por año, mes, categoría y usuario.</p>
+      <app-egreso-todos [proyectoInicial]="proyectoFiltro"></app-egreso-todos>
+    </ng-template>
+  </mat-tab>
+
+  <mat-tab>
+    <ng-template mat-tab-label><span class="tab-label"><mat-icon>construction</mat-icon>Proyectos</span></ng-template>
+    <ng-template matTabContent>
+      <p class="flujo">Obras y proyectos (caja de válvulas, cambio de red, desazolve...). Asigna gastos desde Todos los gastos y aquí ves cuánto llevas.</p>
+      <app-egreso-proyectos (verGastos)="verGastosProyecto($event)"></app-egreso-proyectos>
+    </ng-template>
+  </mat-tab>
+
+  <mat-tab>
+    <ng-template mat-tab-label><span class="tab-label"><mat-icon>payments</mat-icon>Historial</span></ng-template>
+    <ng-template matTabContent>
+      <app-egreso-list></app-egreso-list>
+    </ng-template>
+  </mat-tab>
+
+  <mat-tab>
+    <ng-template mat-tab-label><span class="tab-label"><mat-icon>link</mat-icon>Por usuario</span></ng-template>
+    <ng-template matTabContent>
+      <p class="flujo">Pagos ligados a usuarios (cortes, reconexiones...). Se ligan al capturar el gasto.</p>
+      <app-egreso-relacionados></app-egreso-relacionados>
+    </ng-template>
+  </mat-tab>
+
+</mat-tab-group>

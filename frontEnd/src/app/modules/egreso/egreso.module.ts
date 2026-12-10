@@ -10,6 +10,11 @@ import { EmitirValeComponent } from './components/emitir-vale/emitir-vale.compon
 import { FusionarValesComponent } from './components/fusionar-vales/fusionar-vales.component';
 import { EgresoNodoListaComponent } from './components/egreso-nodo-lista/egreso-nodo-lista.component';
 import { ProveedorFormComponent } from './components/proveedor-form/proveedor-form.component';
+import { EgresoRelacionadosComponent } from './pages/egreso-relacionados/egreso-relacionados.component';
+import { EgresoHubComponent } from './pages/egreso-hub/egreso-hub.component';
+import { EgresoTodosComponent } from './pages/egreso-todos/egreso-todos.component';
+import { EditarValeComponent } from './components/editar-vale/editar-vale.component';
+import { EgresoProyectosComponent } from './pages/egreso-proyectos/egreso-proyectos.component';
 import { MaterialModule } from '../core/material.module';
 
 @NgModule({
@@ -17,6 +22,11 @@ import { MaterialModule } from '../core/material.module';
     EgresoListComponent,
     EgresoGastosComponent,
     EgresoValesComponent,
+    EgresoRelacionadosComponent,
+    EgresoHubComponent,
+    EgresoTodosComponent,
+    EgresoProyectosComponent,
+    EditarValeComponent,
     NewEgresoComponent,
     NewGastoComponent,
     EmitirValeComponent,

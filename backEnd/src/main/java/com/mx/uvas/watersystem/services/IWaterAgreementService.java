@@ -12,4 +12,9 @@ public interface IWaterAgreementService {
 
     ResponseEntity<WaterAgreementRestResponse> create(WaterAgreementDto request);
 
+    // Cambia el estatus manual del convenio (Activo / Cumplido / Incumplido / Cancelado...).
+    ResponseEntity<WaterAgreementRestResponse> actualizar(Integer aguaConvenioId, com.mx.uvas.watersystem.dto.WaterAgreementDto request);
+
+    ResponseEntity<WaterAgreementRestResponse> cambiarEstatus(Integer aguaConvenioId, Integer estatusConvenioId, String comentario, java.time.LocalDate fechaEstatus);
+
 }

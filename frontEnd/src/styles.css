@@ -25,3 +25,8 @@ body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
 .panel-oscuro > .mat-expansion-panel-header.mat-expanded {
   background-color: inherit !important;
 }
+
+/* Autocompletes: el panel de Material corta a ~5 opciones (256px) y parece que faltan resultados. */
+.mat-mdc-autocomplete-panel {
+  max-height: 60vh !important;
+}

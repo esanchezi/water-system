@@ -78,7 +78,9 @@ export class SidenavComponent implements OnInit {
         { name: 'Actualización de padrón', route: 'avisoPadron', icon: 'assignment_ind' },
         { name: 'Responsables de pago', route: 'avisoResponsablePago', icon: 'groups' },
         { name: 'Instalación de medidor', route: 'avisoMedidor', icon: 'speed' },
+        { name: 'Aviso del Comité', route: 'avisoComite', icon: 'gavel' },
         { name: 'Lecturas de medidor', route: 'lecturaMedidor', icon: 'photo_camera' },
+        { name: 'Avisos generales (enterados)', route: 'avisosGenerales', icon: 'campaign' },
         { name: 'Buscar folio de carta', route: 'buscarFolio', icon: 'search' },
       ]
     },
@@ -86,9 +88,7 @@ export class SidenavComponent implements OnInit {
       name: 'Finanzas', icon: 'account_balance', soloAdmin: true, items: [
         { name: 'Totales por año', route: 'totalPorAnio', icon: 'bar_chart' },
         { name: 'Resumen anual', route: 'resumenAnual', icon: 'summarize' },
-        { name: 'Gastos del mes', route: 'egresoGastos', icon: 'fact_check' },
-        { name: 'Vales', route: 'egresoVales', icon: 'receipt_long' },
-        { name: 'Egresos', route: 'egresoList', icon: 'payments' },
+        { name: 'Egresos', route: 'egresos', icon: 'payments' },
       ]
     },
     {

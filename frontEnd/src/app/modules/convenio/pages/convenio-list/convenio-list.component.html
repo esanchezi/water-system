@@ -1,10 +1,22 @@
 <div>
     <mat-card>
-        <mat-card-title>Convenios</mat-card-title>
+        <mat-card-title style="display:flex;align-items:center;gap:8px;">
+            <mat-icon color="primary">handshake</mat-icon> Convenios de pago
+        </mat-card-title>
+        <mat-card-subtitle>Seguimiento de acuerdos, abonos y cumplimiento por usuario</mat-card-subtitle>
         <mat-card-content>
             <button mat-raised-button color="primary" (click)="openNewConvenioDialog()">
                 <mat-icon>add</mat-icon> Nuevo convenio
             </button>
+
+            <mat-form-field appearance="outline" style="margin-left: 16px; width: 260px;">
+                <mat-label>Buscar usuario o nombre</mat-label>
+                <input matInput [(ngModel)]="filtroTexto" (ngModelChange)="aplicarFiltro()" placeholder="Ej. 425 o Erika">
+            </mat-form-field>
+
+            <mat-checkbox [(ngModel)]="mostrarCerrados" (change)="aplicarFiltro()" style="margin-left: 16px;">
+                Mostrar cumplidos y cancelados
+            </mat-checkbox>
 
             <mat-form-field appearance="outline" style="margin-left: 16px; width: 280px;">
                 <mat-label>Seguimiento</mat-label>
@@ -29,7 +41,7 @@
                 </ng-container>
                 <ng-container matColumnDef="nombreUsuario">
                     <th mat-header-cell *matHeaderCellDef>Usuario</th>
-                    <td mat-cell *matCellDef="let element">{{element.nombreUsuario}}</td>
+                    <td mat-cell *matCellDef="let element">{{element.nombreUsuario}}<div class="hint" style="font-size:0.85em;opacity:0.75;" *ngIf="element.casaNoTexto || element.calleNombre">{{ element.calleNombre }}{{ element.casaNoTexto ? ' #' + element.casaNoTexto : '' }}</div></td>
                 </ng-container>
                 <ng-container matColumnDef="motivo">
                     <th mat-header-cell *matHeaderCellDef>Motivo</th>
@@ -37,7 +49,13 @@
                 </ng-container>
                 <ng-container matColumnDef="adeudo">
                     <th mat-header-cell *matHeaderCellDef>Adeudo</th>
-                    <td mat-cell *matCellDef="let element">${{element.adeudo | number:'1.2-2'}}</td>
+                    <td mat-cell *matCellDef="let element">
+                        {{element.adeudo != null ? ('$' + (element.adeudo | number:'1.2-2')) : '—'}}
+                        <div *ngIf="element.adeudo != null && abonado(element) > 0" style="font-size:0.8em;color:#555;">
+                            Abonado ${{ abonado(element) | number:'1.2-2' }}<br>
+                            Resta ${{ (element.adeudo - abonado(element)) > 0 ? ((element.adeudo - abonado(element)) | number:'1.2-2') : '0.00' }}
+                        </div>
+                    </td>
                 </ng-container>
                 <ng-container matColumnDef="fechaCompromisoPagoStr">
                     <th mat-header-cell *matHeaderCellDef>Compromiso de pago</th>
@@ -61,12 +79,32 @@
                         <b [style.color]="colorSeguimiento(element.estadoSeguimiento)" [title]="element.detalleSeguimiento">
                             {{ etiquetaSeguimiento(element.estadoSeguimiento) }}
                         </b>
+                        <div *ngIf="procedeCorte(element)" style="color:#b71c1c;font-weight:700;"
+                             title="Incumplió el convenio de un Segundo aviso: ya no procede otra carta">PROCEDE CORTE</div>
                         <div style="font-size: 0.85em; opacity: 0.8;">{{ textoRecibos(element) }}</div>
                     </td>
                 </ng-container>
                 <ng-container matColumnDef="estatusConvenio">
                     <th mat-header-cell *matHeaderCellDef>Estatus</th>
-                    <td mat-cell *matCellDef="let element">{{element.estatusConvenio?.nombre || '-'}}</td>
+                    <td mat-cell *matCellDef="let element">{{ nombreEstatus(element) }}</td>
+                </ng-container>
+                <ng-container matColumnDef="acciones">
+                    <th mat-header-cell *matHeaderCellDef></th>
+                    <td mat-cell *matCellDef="let element">
+                        <button mat-icon-button color="primary" title="Editar el convenio (folio, fecha, motivo, adeudo, compromiso...)"
+                                (click)="editarConvenio(element)"><mat-icon>edit</mat-icon></button>
+                        <button mat-icon-button color="accent" *ngIf="!esCerrado(element)" title="Renegociar: nueva fecha de compromiso (y adeudo) sobre este mismo convenio"
+                                (click)="renegociar(element)"><mat-icon>update</mat-icon></button>
+                        <button mat-icon-button title="Ver recibos del convenio (origen y pagos posteriores)"
+                                (click)="verRecibos(element)"><mat-icon>receipt_long</mat-icon></button>
+                        <button mat-icon-button color="primary" title="Cambiar estatus (Cumplido, Incumplido, Cancelado...)"
+                                (click)="cambiarEstatus(element)"><mat-icon>edit_note</mat-icon></button>
+                        <button mat-icon-button color="accent" *ngIf="!element.folioAvisoOrigen"
+                                title="Ligar este convenio a una carta del usuario" (click)="ligarACarta(element)"><mat-icon>link</mat-icon></button>
+                        <button mat-icon-button color="warn" *ngIf="!esCerrado(element) && !procedeCorte(element)"
+                                title="Generar la carta por incumplimiento (Primero o Segundo según corresponda)"
+                                (click)="generarCarta(element)"><mat-icon>mark_email_unread</mat-icon></button>
+                    </td>
                 </ng-container>
                 <tr mat-header-row *matHeaderRowDef="displayColumns"></tr>
                 <tr mat-row *matRowDef="let row; columns:displayColumns"></tr>

@@ -18,6 +18,15 @@ export class UserService {
     return this.http.get(endpoint);
   }
 
+  // Sugerencia de N° de usuario para el alta (último + 1, sin contar 10000 o más).
+  getSiguienteNoUsuarioCorte() {
+    return this.http.get<number>(`${base_url}/siguienteNoUsuarioCorte`);
+  }
+
+  getSiguienteNoUsuario() {
+    return this.http.get<number>(`${base_url}/siguienteNoUsuario`);
+  }
+
   searchUsersByNumber(term: string) {
   return this.http.get<any>(`${base_url}/search?term=${term}`);
 }

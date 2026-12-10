@@ -77,6 +77,11 @@ public class AvisoAdeudoEntity implements Serializable {
     // pago vive en el módulo de Convenios y la carta se considera cerrada.
     private Integer aguaConvenioId;
 
+    // Convenio que el usuario INCUMPLIÓ y que originó esta carta (Primero o
+    // Segundo generado desde Convenios). No es aguaConvenioId (ese cierra la
+    // carta por convenio): aquí es la causa por la que se generó.
+    private Integer convenioIncumplidoId;
+
     // Solo en el Segundo aviso de una persona SIN usuario en el sistema:
     // folio del Primer aviso del que viene (no hay usuario con qué ligarlos).
     private Integer folioAvisoOrigen;
@@ -88,6 +93,9 @@ public class AvisoAdeudoEntity implements Serializable {
     // sobrescribe), cuándo/quién la cambió y por qué -- para poder
     // demostrar después qué decía el papel vs. cuál es la fecha vigente.
     private LocalDate fechaPresentacionOriginal;
+    // Fecha NEGOCIADA con el usuario para presentarse (distinta de fechaPresentacion,
+    // que es el día que pide el Comité). Se captura al registrar la entrega.
+    private LocalDate fechaPresentacionAcordada;
     private LocalDateTime dateCambioFechaPresentacion;
     private Integer userIdCambioFechaPresentacion;
     @Column(length = 500)

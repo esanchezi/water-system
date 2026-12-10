@@ -39,6 +39,8 @@ export class HouseFormComponent implements OnInit {
       casaNo: [this.waterHouse?.casaNo, Validators.required],
       nombre: [this.waterHouse?.nombre],
       lado: [this.waterHouse?.lado],
+      tipo: [this.waterHouse?.tipo || 'CASA'],
+      sinToma: [!!this.waterHouse?.sinToma],
       observaciones: [this.waterHouse?.observaciones]
     });
     this.cargarSeccionesYCalles();

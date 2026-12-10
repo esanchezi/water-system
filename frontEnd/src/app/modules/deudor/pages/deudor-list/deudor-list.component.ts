@@ -127,7 +127,7 @@ export class DeudorListComponent implements OnInit {
     const urlTree = this.router.createUrlTree(['dashboard/detailsUser'], {
       queryParams: { element: JSON.stringify({ usuarioId: d.aguaUsuarioId }) }
     });
-    window.open(this.router.serializeUrl(urlTree), '_blank');
+    window.open(window.location.pathname + '#' + this.router.serializeUrl(urlTree), '_blank');
   }
 
   applyCalleFilter(event: Event): void {

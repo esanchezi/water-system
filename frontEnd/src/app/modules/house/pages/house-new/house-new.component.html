@@ -44,23 +44,66 @@
       </mat-select>
     </mat-form-field>
 
-    <mat-form-field appearance="outline" class="w-100">
+    <mat-form-field>
+      <mat-label>Tipo</mat-label>
+      <mat-select formControlName="tipo">
+        <mat-option value="CASA">Casa</mat-option>
+        <mat-option value="TERRENO">Terreno (lote)</mat-option>
+      </mat-select>
+      
+    </mat-form-field>
+
+        <mat-checkbox formControlName="sinToma" style="margin:0 0 8px">Sin toma (la casa o el terreno no tiene toma de agua)</mat-checkbox>
+
+  <mat-form-field appearance="outline" class="w-100" style="width:100%;flex:1 1 100%">
       <mat-label>Observaciones</mat-label>
       <textarea matInput rows="3" formControlName="observaciones" placeholder="Observaciones"></textarea>
     </mat-form-field>
+
+    <mat-form-field appearance="outline" class="w-100" subscriptSizing="dynamic" style="width:100%;flex:1 1 100%">
+      <mat-label>Ligar usuarios a esta casa (N° de usuario, nombre o alias)</mat-label>
+      <input matInput [formControl]="userSearchCtrl" [matAutocomplete]="userAuto" placeholder="Escribe para buscar" />
+      <mat-autocomplete #userAuto="matAutocomplete" [displayWith]="displayVacio" (optionSelected)="agregarUsuario($event.option.value)">
+        <mat-option *ngFor="let u of userSearchResults" [value]="u">
+          N° {{ u.noUsuario }} - {{ u.nombreCompleto }}<small *ngIf="u.calle || u.casaTexto" style="opacity:.7"> · {{ u.calle }}{{ u.casaTexto ? ' #' + u.casaTexto : '' }}</small>
+        </mat-option>
+      </mat-autocomplete>
+      <mat-hint>Opcional. Si el usuario ya tenía otra casa, se mueve a esta.</mat-hint>
+    </mat-form-field>
+    <div *ngIf="usuariosLigados.length" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">
+      <span *ngFor="let u of usuariosLigados" style="background:#e3f2fd;color:#0d47a1;border-radius:14px;padding:2px 6px 2px 12px;display:inline-flex;align-items:center;gap:4px">
+        N° {{ u.noUsuario }} - {{ u.nombreCompleto }}
+        <button mat-icon-button type="button" style="width:24px;height:24px;line-height:24px" (click)="quitarUsuario(u)"><mat-icon style="font-size:16px;width:16px;height:16px">close</mat-icon></button>
+      </span>
+    </div>
 
     <p class="coords">
       Latitud: {{ form.value.lat | number:'1.6-6' }} |
       Longitud: {{ form.value.lng | number:'1.6-6' }}
     </p>
 
-    <google-map height="400px" width="100%"
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#eef6ff;border-radius:8px;padding:8px 12px;margin-bottom:8px">
+      <span>{{ enVistaCalle ? 'Vista de calle activa:' : 'Para usar estos botones, arrastra el muñequito amarillo al mapa (vista de calle).' }}</span>
+      <button mat-stroked-button color="primary" type="button" [disabled]="!enVistaCalle" (click)="marcarCasaEnVista()"
+              title="Pone el marcador unos metros al frente de la camara, hacia donde estas viendo">
+        <mat-icon>push_pin</mat-icon> Marcar casa al frente
+      </button>
+      <button mat-stroked-button color="primary" type="button" [disabled]="!enVistaCalle" (click)="guardarVistaCalle()"
+              title="Guarda esta vista (direccion, inclinacion y zoom) junto con la casa">
+        <mat-icon>streetview</mat-icon> Guardar esta vista
+      </button>
+      <span *ngIf="vistaGuardada" style="color:#2e7d32">Vista guardada: se grabará con la casa.</span>
+    </div>
+
+    <google-map height="480px" width="100%"
       [center]="center"
       [zoom]="zoom"
-      (mapClick)="onMapClick($event)">
-      <map-marker [position]="markerPosition" title="Nueva Casa"></map-marker>
+      (mapClick)="onMapClick($event)"
+      (mapInitialized)="onMapInit($event)">
+      <map-marker [position]="markerPosition" [options]="{draggable: true}" title="Nueva Casa" (mapDragend)="onMarkerDragEnd($event)"></map-marker>
     </google-map>
 
+    
   </form>
 </mat-dialog-content>
 

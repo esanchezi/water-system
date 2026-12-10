@@ -40,6 +40,8 @@ public class WaterEgresoService implements IWaterEgresoService {
     private final WaterEgresoMapper waterEgresoMapper;
     private final WaterEgresoHelper waterEgresoHelper;
     private final WaterHelper waterHelper;
+    private final WaterEgresoUsuarioService egresoUsuarioService;
+    private final WaterProyectoService proyectoService;
 
     private static final String EGRESOS_FOUND_MESSAGE = "Egresos encontrados";
     private static final String EGRESO_FOUND_MESSAGE = "Egreso encontrado";
@@ -188,14 +190,22 @@ public class WaterEgresoService implements IWaterEgresoService {
         }
     }
 
+    private WaterEgresoGastoDto conUsuarios(WaterEgresoGastoDto dto) {
+        dto.setUsuarios(egresoUsuarioService.deGastos(List.of(dto.getAguaEgresosId()))
+                .getOrDefault(dto.getAguaEgresosId(), List.of()));
+        return dto;
+    }
+
     @Override
     public ResponseEntity<WaterEgresoGastoRestResponse> crearGasto(WaterEgresoGastoDto request) {
         WaterEgresoGastoRestResponse response = new WaterEgresoGastoRestResponse();
         try {
             WaterEgresoEntity gasto = waterEgresoHelper.buildGasto(request);
             waterEgresoRepository.save(gasto);
+            egresoUsuarioService.guardar(gasto, request.getUsuarios());
+            proyectoService.asignarUno(gasto, request.getProyectoId());
 
-            response.setData(List.of(waterEgresoMapper.gastoEntityToDto(gasto)));
+            response.setData(List.of(conUsuarios(waterEgresoMapper.gastoEntityToDto(gasto))));
             response.addMetadata(Constants.OK_RESPONSE_MESSAGE, Constants.OK_RESPONSE_CODE, GASTO_CREATED_MESSAGE);
             return new ResponseEntity<>(response, HttpStatus.OK);
         } catch (NoSuchElementException e) {
@@ -205,18 +215,126 @@ public class WaterEgresoService implements IWaterEgresoService {
         }
     }
 
+    // El monto de un vale con lineas es siempre la suma de sus lineas activas.
+    private void recalcularVale(WaterEgresoEntity vale) {
+        if (vale == null || vale.getNivel() == null || vale.getNivel() != 1 || vale.getLineas() == null) return;
+        double suma = vale.getLineas().stream()
+                .filter(l -> l.getEstatus() != null && l.getEstatus() == 1)
+                .mapToDouble(l -> l.getMonto() != null ? l.getMonto() : 0d).sum();
+        vale.setMonto(suma);
+        waterEgresoRepository.save(vale);
+    }
+
+    // Quita un gasto (pendiente o dentro de un vale): se desactiva, no se borra.
+    @Override
+    public ResponseEntity<WaterEgresoGastoRestResponse> desactivarGasto(Integer id) {
+        WaterEgresoGastoRestResponse response = new WaterEgresoGastoRestResponse();
+        try {
+            WaterEgresoEntity gasto = waterEgresoRepository.findById(id).orElse(null);
+            if (gasto == null || gasto.getNivel() == null || gasto.getNivel() != 2
+                    || gasto.getEstatus() == null || gasto.getEstatus() != 1) {
+                return ResponseHandler.handleNotFoundException(response, "El gasto no existe o ya fue quitado [ID: " + id + "]");
+            }
+            gasto.setEstatus(0);
+            gasto.setUserIdUpdate(1); // TODO: Keycloak
+            gasto.setDateUpdate(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
+            waterEgresoRepository.save(gasto);
+            recalcularVale(gasto.getEgresoPadre());
+            response.addMetadata(Constants.OK_RESPONSE_MESSAGE, Constants.OK_RESPONSE_CODE, "Gasto quitado");
+            return new ResponseEntity<>(response, HttpStatus.OK);
+        } catch (Exception e) {
+            return ResponseHandler.handleInternalServerError(response, "Error al quitar el gasto", e);
+        }
+    }
+
+    // Edita los datos de un vale ya emitido. Con lineas, el monto se recalcula
+    // solo; sin lineas (un solo pago) se toma el monto capturado.
+    @Override
+    public ResponseEntity<WaterEgresoRestResponse> actualizarVale(Integer id, WaterEgresoDto request) {
+        WaterEgresoRestResponse response = new WaterEgresoRestResponse();
+        try {
+            WaterEgresoEntity vale = waterEgresoRepository.findById(id).orElse(null);
+            if (vale == null || vale.getNivel() == null || vale.getNivel() != 1
+                    || vale.getEstatus() == null || vale.getEstatus() != 1) {
+                return ResponseHandler.handleNotFoundException(response, EGRESO_NOT_FOUND_MESSAGE + " [ID: " + id + "]");
+            }
+            waterEgresoHelper.actualizarCabecera(vale, request);
+            boolean sinLineas = vale.getLineas() == null || vale.getLineas().stream()
+                    .noneMatch(l -> l.getEstatus() != null && l.getEstatus() == 1);
+            if (sinLineas && request.getMonto() != null) vale.setMonto(request.getMonto());
+            waterEgresoRepository.save(vale);
+            if (!sinLineas) recalcularVale(vale);
+            response.setData(List.of(waterEgresoMapper.entityToDto(vale)));
+            response.addMetadata(Constants.OK_RESPONSE_MESSAGE, Constants.OK_RESPONSE_CODE, "Vale actualizado");
+            return new ResponseEntity<>(response, HttpStatus.OK);
+        } catch (NoSuchElementException e) {
+            return ResponseHandler.handleNotFoundException(response, e.getMessage());
+        } catch (Exception e) {
+            return ResponseHandler.handleInternalServerError(response, "Error al actualizar el vale", e);
+        }
+    }
+
+    // Agrega un gasto directo a un vale ya emitido (ej. acomodar los pagos de luz
+    // de meses anteriores). El monto del vale crece con el gasto; si el vale era
+    // de un solo pago (sin lineas), el monto original se conserva y se le suma.
+    @Override
+    public ResponseEntity<WaterEgresoGastoRestResponse> crearGastoEnVale(Integer valeId, WaterEgresoGastoDto request) {
+        WaterEgresoGastoRestResponse response = new WaterEgresoGastoRestResponse();
+        try {
+            WaterEgresoEntity vale = waterEgresoRepository.findById(valeId).orElse(null);
+            if (vale == null || vale.getNivel() == null || vale.getNivel() != 1
+                    || vale.getEgresoPadre() != null || vale.getEstatus() == null || vale.getEstatus() != 1) {
+                return ResponseHandler.handleNotFoundException(response, "El vale no existe o ya no es un vale vigente [ID: " + valeId + "]");
+            }
+            // Vale de un solo pago (sin lineas): su pago original pasa a ser la primera
+            // linea, para que los reportes que suman lineas no pierdan ese monto.
+            if ((vale.getLineas() == null || vale.getLineas().isEmpty()) && vale.getMonto() != null && vale.getMonto() > 0) {
+                WaterEgresoEntity original = WaterEgresoEntity.builder()
+                        .valido(true).nivel(2).egresoPadre(vale)
+                        .fechaPago(vale.getFechaPago()).fechaCompra(vale.getFechaCompra())
+                        .monto(vale.getMonto()).descripcion(vale.getDescripcion())
+                        .proveedor(vale.getProveedor()).concepto(vale.getConcepto())
+                        .persona(vale.getPersona()).tipoComprobante(vale.getTipoComprobante())
+                        .estatus(1).userIdAdd(vale.getUserIdAdd())
+                        .dateAdd(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS))
+                        .build();
+                waterEgresoRepository.save(original);
+                if (vale.getLineas() == null) vale.setLineas(new ArrayList<>());
+                vale.getLineas().add(original);
+            }
+            WaterEgresoEntity gasto = waterEgresoHelper.buildGasto(request);
+            gasto.setEgresoPadre(vale);
+            waterEgresoRepository.save(gasto);
+            vale.getLineas().add(gasto);
+            vale.setMonto((vale.getMonto() != null ? vale.getMonto() : 0d) + (gasto.getMonto() != null ? gasto.getMonto() : 0d));
+            waterEgresoRepository.save(vale);
+            egresoUsuarioService.guardar(gasto, request.getUsuarios());
+            proyectoService.asignarUno(gasto, request.getProyectoId());
+
+            response.setData(List.of(conUsuarios(waterEgresoMapper.gastoEntityToDto(gasto))));
+            response.addMetadata(Constants.OK_RESPONSE_MESSAGE, Constants.OK_RESPONSE_CODE, "Gasto agregado al vale");
+            return new ResponseEntity<>(response, HttpStatus.OK);
+        } catch (NoSuchElementException e) {
+            return ResponseHandler.handleNotFoundException(response, e.getMessage());
+        } catch (Exception e) {
+            return ResponseHandler.handleInternalServerError(response, "Error al agregar el gasto al vale", e);
+        }
+    }
+
     @Override
     public ResponseEntity<WaterEgresoGastoRestResponse> actualizarGasto(Integer id, WaterEgresoGastoDto request) {
         WaterEgresoGastoRestResponse response = new WaterEgresoGastoRestResponse();
         try {
             return waterEgresoRepository.findById(id)
                     .filter(g -> g.getNivel() != null && g.getNivel() == 2
-                            && g.getEgresoPadre() == null
                             && g.getEstatus() != null && g.getEstatus() == 1)
                     .map(gasto -> {
                         waterEgresoHelper.actualizarGasto(gasto, request);
                         waterEgresoRepository.save(gasto);
-                        response.setData(List.of(waterEgresoMapper.gastoEntityToDto(gasto)));
+                        recalcularVale(gasto.getEgresoPadre());
+                        egresoUsuarioService.guardar(gasto, request.getUsuarios());
+                        proyectoService.asignarUno(gasto, request.getProyectoId());
+                        response.setData(List.of(conUsuarios(waterEgresoMapper.gastoEntityToDto(gasto))));
                         response.addMetadata(Constants.OK_RESPONSE_MESSAGE, Constants.OK_RESPONSE_CODE, GASTO_ACTUALIZADO_MESSAGE);
                         return new ResponseEntity<>(response, HttpStatus.OK);
                     })
@@ -238,6 +356,10 @@ public class WaterEgresoService implements IWaterEgresoService {
                     : gastos.stream()
                     .map(waterEgresoMapper::gastoEntityToDto)
                     .toList();
+
+            // Usuarios ligados a cada gasto, en una sola consulta.
+            var porGasto = egresoUsuarioService.deGastos(dtos.stream().map(WaterEgresoGastoDto::getAguaEgresosId).toList());
+            dtos.forEach(d -> d.setUsuarios(porGasto.getOrDefault(d.getAguaEgresosId(), List.of())));
 
             response.setData(dtos);
             response.addMetadata(Constants.OK_RESPONSE_MESSAGE, Constants.OK_RESPONSE_CODE, GASTOS_FOUND_MESSAGE);

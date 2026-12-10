@@ -26,3 +26,34 @@
   border-radius: 4px;
   margin-bottom: 12px;
 }
+/* Barra de pestañas estilo píldora (Volver / Usuarios / Detalle) */
+.barra-pestanas {
+  display: inline-flex;
+  gap: 4px;
+  background: #eef2f7;
+  border-radius: 12px;
+  padding: 4px;
+  margin: 8px 12px 12px;
+}
+.barra-pestanas .pestana {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #5b6573;
+  font: inherit;
+  cursor: pointer;
+  transition: background .2s ease, color .2s ease;
+}
+.barra-pestanas button.pestana:hover { background: rgba(25, 118, 210, .1); }
+.barra-pestanas .pestana.activa {
+  background: #ffffff;
+  color: #1976d2;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .18);
+  cursor: default;
+}

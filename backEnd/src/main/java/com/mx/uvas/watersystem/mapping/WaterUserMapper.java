@@ -12,6 +12,9 @@ public class WaterUserMapper {
         WaterUserDto response = new WaterUserDto();
         BeanUtils.copyProperties(entity, response);
 
+        response.setCasaNoTexto(com.mx.uvas.watersystem.utils.CasaCalleHelper.casaTexto(entity));
+        response.setCalleNombre(com.mx.uvas.watersystem.utils.CasaCalleHelper.calle(entity));
+
         // Catálogo: Estatus de Pago
         if (entity.getEstatusPago() != null) {
             CatalogOptionsDto estatusPago = new CatalogOptionsDto();

@@ -30,4 +30,6 @@ import java.io.Serializable;
         // para desambiguar calles con el mismo nombre en secciones distintas
         // cuando el usuario aún no tiene casa asignada (solo texto libre).
         private Integer seccionTextoId;
+        // Lado de la casa (D/I, etc.) -- junto con el N° de casa forma "2-D".
+        private String casaLado;
     }

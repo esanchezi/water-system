@@ -14,4 +14,9 @@ public class ResumenAnualMesDto implements Serializable {
     private Double recibosCaja;
     private Double efectivo;
     private Double egresos;
+    // Saldo de caja al iniciar el mes (= saldo final del mes anterior) y al cerrarlo.
+    private Double saldoInicial;
+    private Double saldoFinal;
+    // Parte de los egresos del mes que son gastos aun pendientes de vale (informativo).
+    private Double egresosPendientes;
 }

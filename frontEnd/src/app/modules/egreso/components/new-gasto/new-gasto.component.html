@@ -1,7 +1,8 @@
 <mat-dialog-content>
   <form [formGroup]="gastoForm">
     <mat-card>
-      <mat-card-title>{{ esEdicion ? 'Editar gasto' : 'Capturar gasto' }}</mat-card-title>
+      <mat-card-title>{{ esEdicion ? 'Editar gasto' : (data?.valeId ? 'Agregar gasto al vale' : 'Capturar gasto') }}</mat-card-title>
+      <p class="hint" *ngIf="data?.valeId">Este gasto se agrega directo al vale {{ data?.valeEtiqueta }} y suma a su total.</p>
       <mat-card-content>
 
         <div fxLayout="row wrap" fxLayoutGap="24px" fxLayoutAlign="start stretch">
@@ -29,7 +30,7 @@
             <input matInput placeholder="Ej. CFE, Ferretería, Juan el pocero..." formControlName="proveedor" />
           </mat-form-field>
 
-          <mat-form-field appearance="outline" fxFlex="45%">
+          <mat-form-field subscriptSizing="dynamic" appearance="outline" fxFlex="45%">
             <mat-label>Tipo de comprobante (opcional)</mat-label>
             <mat-select formControlName="tipoComprobanteId">
               <mat-option [value]="''">Sin nota/factura (va a Vale caja)</mat-option>
@@ -38,6 +39,15 @@
               </mat-option>
             </mat-select>
             <mat-hint>Si ya tienes nota, factura o remisión, selecciónalo aquí</mat-hint>
+          </mat-form-field>
+
+          <mat-form-field subscriptSizing="dynamic" appearance="outline" fxFlex="45%">
+            <mat-label>Proyecto (opcional)</mat-label>
+            <mat-select formControlName="proyectoId">
+              <mat-option [value]="''">Sin proyecto</mat-option>
+              <mat-option *ngFor="let p of proyectos" [value]="p.proyectoId">{{ p.nombre }}</mat-option>
+            </mat-select>
+            <mat-hint>Caja de válvulas, cambio de red, desazolve...</mat-hint>
           </mat-form-field>
 
           <mat-form-field appearance="outline" fxFlex="33%">
@@ -67,6 +77,37 @@
             <mat-label>Descripción (opcional)</mat-label>
             <input matInput formControlName="descripcion" />
           </mat-form-field>
+        </div>
+
+        <!-- Usuarios a los que corresponde el gasto (ej. 3 cortes pagados a Brandy).
+             Solo es referencia: no cambia cargos, recibos ni totales. -->
+        <div class="usuarios-ligados" style="margin-top:8px;border:1px solid #ddd;border-radius:8px;padding:10px 12px">
+          <strong>Usuarios relacionados (opcional)</strong>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:6px">
+            <mat-form-field appearance="outline" style="width:260px">
+              <mat-label>Buscar usuario (N° o nombre)</mat-label>
+              <input matInput [formControl]="usuarioBusqueda" [matAutocomplete]="autoUsuario" />
+              <mat-autocomplete #autoUsuario="matAutocomplete" [displayWith]="displayVacio"
+                                (optionSelected)="agregarUsuario($event.option.value)">
+                <mat-option *ngFor="let u of usuarioResultados" [value]="u">
+                  {{ u.noUsuario }} - {{ u.nombreCompleto }}
+                </mat-option>
+              </mat-autocomplete>
+            </mat-form-field>
+            <mat-form-field appearance="outline" style="width:200px">
+              <mat-label>Motivo</mat-label>
+              <mat-select [value]="motivoUsuarios" (selectionChange)="cambiarMotivoTodos($event.value)">
+                <mat-option *ngFor="let m of motivos" [value]="m.value">{{ m.label }}</mat-option>
+              </mat-select>
+            </mat-form-field>
+          </div>
+          <div *ngFor="let u of usuariosLigados" style="display:flex;align-items:center;gap:8px;padding:2px 0">
+            <strong>{{ u.noUsuario }}</strong> {{ u.nombre }}
+            <button mat-icon-button type="button" (click)="quitarUsuario(u)" matTooltip="Quitar"><mat-icon>close</mat-icon></button>
+          </div>
+          <p class="hint" *ngIf="usuariosLigados.length && montoPorUsuario">
+            {{ usuariosLigados.length }} usuario(s) &middot; se reparte ${{ montoPorUsuario | number:'1.2-2' }} por usuario.
+          </p>
         </div>
 
         <p class="confirmacion" *ngIf="!esEdicion && guardados > 0">

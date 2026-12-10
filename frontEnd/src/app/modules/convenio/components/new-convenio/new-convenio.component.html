@@ -1,11 +1,17 @@
 <mat-dialog-content>
   <form [formGroup]="convenioForm">
     <mat-card>
-      <mat-card-title>Nuevo convenio</mat-card-title>
+      <mat-card-title style="display:flex;align-items:center;gap:8px;">
+        <mat-icon color="primary">handshake</mat-icon>
+        <span>{{ esEdicion ? 'Editar convenio de pago' : 'Nuevo convenio de pago' }}</span>
+      </mat-card-title>
+      <mat-card-subtitle *ngIf="esEdicion">
+        Convenio #{{ data?.convenio?.aguaConvenioId }} · {{ data?.convenio?.noUsuario }} - {{ data?.convenio?.nombreUsuario }}
+      </mat-card-subtitle>
       <mat-card-content>
 
         <!-- Si ya viene el usuario desde la ficha de usuario, no se pide autocomplete -->
-        <mat-form-field *ngIf="!data?.noUsuario" class="w-100">
+        <mat-form-field *ngIf="!data?.noUsuario && !esEdicion" class="w-100">
           <mat-label>N° Usuario</mat-label>
           <input matInput
                  placeholder="N° Usuario"
@@ -21,7 +27,7 @@
           </mat-autocomplete>
         </mat-form-field>
 
-        <p *ngIf="data?.noUsuario"><strong>Usuario:</strong> {{ data?.noUsuario }} - {{ data?.nombreUsuario }}</p>
+        <p *ngIf="data?.noUsuario && !esEdicion"><strong>Usuario:</strong> {{ data?.noUsuario }} - {{ data?.nombreUsuario }}</p>
 
         <div fxLayout="row wrap" fxLayoutGap="24px" fxLayoutAlign="start stretch">
           <mat-form-field appearance="outline" fxFlex="20%">
@@ -34,7 +40,7 @@
             <input matInput type="date" formControlName="fecha" required />
           </mat-form-field>
 
-          <mat-form-field appearance="outline" fxFlex="30%">
+          <mat-form-field appearance="outline" fxFlex="30%" *ngIf="!esEdicion">
             <mat-label>Estatus del convenio</mat-label>
             <mat-select formControlName="estatusConvenioId">
               <mat-option *ngFor="let cat of estatusConvenio" [value]="cat.catalogoOpcionesId">
@@ -64,10 +70,11 @@
           </mat-form-field>
         </div>
 
-        <h4>Cargos pendientes a condonar</h4>
-        <p *ngIf="!cargosPendientes.length">Este usuario no tiene cargos pendientes.</p>
+        <h4 *ngIf="!esEdicion">Cargos pendientes a condonar</h4>
+        <p *ngIf="!esEdicion && !cargosPendientes.length">Este usuario no tiene cargos pendientes.</p>
+        <p *ngIf="esEdicion" class="hint">El estatus se cambia con el botón de estatus de la lista. Las condonaciones no se modifican aquí.</p>
 
-        <div formArrayName="lineasArray">
+        <div formArrayName="lineasArray" *ngIf="!esEdicion">
           <div *ngFor="let linea of lineasArray.controls; let i = index" [formGroupName]="i"
                fxLayout="row" fxLayoutGap="16px" fxLayoutAlign="start center">
             <span fxFlex="35%">{{ linea.get('concepto')?.value }}</span>

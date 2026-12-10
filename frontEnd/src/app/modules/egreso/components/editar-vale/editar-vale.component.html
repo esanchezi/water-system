@@ -1,0 +1,41 @@
+<mat-dialog-content>
+  <form [formGroup]="form">
+    <mat-card>
+      <mat-card-title>Editar vale {{ data.vale.noFolio ? '(folio ' + data.vale.noFolio + ')' : '' }}</mat-card-title>
+      <mat-card-content>
+        <div style="display:flex;flex-wrap:wrap;gap:16px;margin-top:8px">
+          <mat-form-field appearance="outline" style="width:200px"><mat-label>Fecha de pago</mat-label>
+            <input matInput type="date" formControlName="fechaPago" required></mat-form-field>
+          <mat-form-field appearance="outline" style="width:200px"><mat-label>Fecha de compra</mat-label>
+            <input matInput type="date" formControlName="fechaCompra"></mat-form-field>
+          <mat-form-field appearance="outline" style="width:200px"><mat-label>Tipo de comprobante</mat-label>
+            <mat-select formControlName="tipoComprobanteId">
+              <mat-option [value]="''">Sin definir</mat-option>
+              <mat-option *ngFor="let t of tiposComprobante" [value]="t.catalogoOpcionesId">{{ t.nombre }}</mat-option>
+            </mat-select></mat-form-field>
+          <mat-form-field appearance="outline" style="width:200px"><mat-label>Categoría del vale</mat-label>
+            <mat-select formControlName="conceptoId">
+              <mat-option [value]="''">Sin categoría (usar la de cada gasto)</mat-option>
+              <mat-option *ngFor="let c of conceptos" [value]="c.catalogoOpcionesId">{{ c.nombre }}</mat-option>
+            </mat-select></mat-form-field>
+          <mat-form-field appearance="outline" style="width:200px"><mat-label>N° Folio</mat-label>
+            <input matInput formControlName="noFolio"></mat-form-field>
+          <mat-form-field appearance="outline" style="width:200px"><mat-label>Proveedor</mat-label>
+            <input matInput formControlName="proveedor"></mat-form-field>
+          <mat-form-field appearance="outline" style="width:200px" *ngIf="sinLineas"><mat-label>Monto</mat-label>
+            <input matInput type="number" formControlName="monto"></mat-form-field>
+        </div>
+        <p class="hint" *ngIf="!sinLineas">El monto de este vale es la suma de sus gastos (${{ data.vale.monto | number:'1.2-2' }}). Para cambiarlo, edita o quita sus gastos en la pestaña Todos los gastos.</p>
+        <mat-form-field appearance="outline" style="width:100%"><mat-label>Descripción</mat-label>
+          <input matInput formControlName="descripcion"></mat-form-field>
+        <mat-form-field appearance="outline" style="width:100%"><mat-label>Justificación</mat-label>
+          <textarea matInput rows="2" formControlName="justificacion"></textarea></mat-form-field>
+        <p class="error" *ngIf="error" style="color:#d32f2f">{{ error }}</p>
+      </mat-card-content>
+    </mat-card>
+  </form>
+</mat-dialog-content>
+<mat-dialog-actions>
+  <button mat-button color="primary" (click)="guardar()" [disabled]="form.invalid || guardando"><mat-icon>save</mat-icon> Guardar</button>
+  <button mat-button color="primary" (click)="dialogRef.close()"><mat-icon>cancel</mat-icon> Cancelar</button>
+</mat-dialog-actions>

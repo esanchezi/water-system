@@ -57,6 +57,7 @@ public class WaterReceiptEntity implements Serializable {
             orphanRemoval = true,
             mappedBy = "waterReceipt"
     )
+    @org.hibernate.annotations.BatchSize(size = 100)
     private Set<WaterReceiptPaymentEntity> waterReceiptPayment;
 
     @OneToOne

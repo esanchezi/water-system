@@ -18,6 +18,11 @@
         </div>
       </div>
 
+      <mat-form-field appearance="outline" style="width:230px;margin-top:8px">
+        <mat-label>Filtrar por N° de usuario ligado</mat-label>
+        <input matInput type="number" min="0" [(ngModel)]="filtroUsuarioNo" (ngModelChange)="aplicarFiltroUsuario()">
+      </mat-form-field>
+
       <p class="hint" *ngIf="grupos.length === 0">No hay gastos pendientes capturados este mes.</p>
 
       <mat-accordion multi="true">
@@ -61,6 +66,7 @@
                     <th>Fecha</th>
                     <th>Descripción</th>
                     <th>Comprobante</th>
+                    <th>Usuarios</th>
                     <th class="right">Monto</th>
                     <th></th>
                   </tr>
@@ -76,6 +82,11 @@
                     <td>{{ gasto.fechaPagoStr }}</td>
                     <td>{{ gasto.descripcion || '-' }}</td>
                     <td>{{ gasto.tipoComprobanteNombre || 'Vale caja' }}</td>
+                    <td>
+                      <span *ngIf="!gasto.usuarios?.length">-</span>
+                      <span *ngFor="let u of gasto.usuarios" class="chip-usuario" [matTooltip]="(u.nombre || '') + ' · ' + (u.motivo || '')">{{ u.noUsuario }}</span>
+                      <small *ngIf="gasto.usuarios?.length" style="opacity:.7"> {{ motivoLabel(gasto.usuarios![0].motivo) }}</small>
+                    </td>
                     <td class="right">${{ gasto.monto | number:'1.2-2' }}</td>
                     <td>
                       <button mat-icon-button matTooltip="Editar gasto" (click)="openEditarGastoDialog(gasto)">

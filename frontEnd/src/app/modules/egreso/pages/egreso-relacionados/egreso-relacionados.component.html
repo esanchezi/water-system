@@ -1,0 +1,41 @@
+<mat-card>
+  <mat-card-title>Egresos por usuario</mat-card-title>
+  <mat-card-content>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:8px">
+      <mat-form-field appearance="outline" style="width:170px"><mat-label>Desde</mat-label><input matInput type="date" [(ngModel)]="desde"></mat-form-field>
+      <mat-form-field appearance="outline" style="width:170px"><mat-label>Hasta</mat-label><input matInput type="date" [(ngModel)]="hasta"></mat-form-field>
+      <mat-form-field appearance="outline" style="width:190px">
+        <mat-label>Motivo</mat-label>
+        <mat-select [(ngModel)]="motivo">
+          <mat-option value="">Todos</mat-option>
+          <mat-option *ngFor="let m of motivos" [value]="m.value">{{ m.label }}</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <button mat-raised-button color="primary" (click)="buscar()"><mat-icon>search</mat-icon> Buscar</button>
+    </div>
+
+    <p><strong>{{ filas.length }}</strong> gasto(s) &middot; <strong>{{ totalUsuarios }}</strong> usuario(s) &middot; total ${{ totalGastos | number:'1.2-2' }}</p>
+    <p class="hint" *ngIf="cargando">Cargando...</p>
+    <p class="hint" *ngIf="!cargando && !filas.length">No hay gastos ligados a usuarios en ese periodo.</p>
+
+    <table style="width:100%;border-collapse:collapse" *ngIf="filas.length">
+      <tr style="text-align:left;font-size:.85em;opacity:.75">
+        <th>Fecha</th><th>Categoría</th><th>Proveedor / pagado a</th><th>Descripción</th><th>Folio vale</th><th style="text-align:right">Monto</th><th>Usuarios</th>
+      </tr>
+      <tr *ngFor="let f of filas" style="border-top:1px solid #e0e0e0;vertical-align:top">
+        <td>{{ f.fechaPago | date:'dd/MM/yyyy' }}</td>
+        <td>{{ f.conceptoNombre }}</td>
+        <td>{{ f.proveedor || f.personaNombre || '-' }}</td>
+        <td>{{ f.descripcion || '' }}</td>
+        <td>{{ f.noFolio || '-' }}</td>
+        <td style="text-align:right">${{ f.monto | number:'1.2-2' }}</td>
+        <td>
+          <div *ngFor="let u of f.usuarios">
+            <a href="javascript:void(0)" (click)="verUsuario(u.aguaUsuarioId)"><strong>{{ u.noUsuario }}</strong></a>
+            {{ u.nombre }} <span style="opacity:.7">({{ motivoLabel(u.motivo) }}<span *ngIf="u.monto != null"> ${{ u.monto | number:'1.2-2' }}</span>)</span>
+          </div>
+        </td>
+      </tr>
+    </table>
+  </mat-card-content>
+</mat-card>

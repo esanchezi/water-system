@@ -1,4 +1,8 @@
 <div>
+  <div *ngIf="!embebido" style="display:flex;gap:8px;margin:8px 0">
+    <button mat-stroked-button color="primary" (click)="volverACasas(false)"><mat-icon>arrow_back</mat-icon> Volver a Casas</button>
+    <button mat-stroked-button color="primary" (click)="volverACasas(true)"><mat-icon>map</mat-icon> Volver al mapa</button>
+  </div>
   <mat-card>
     <mat-card-content>
       <app-house-form 
@@ -11,16 +15,16 @@
   <mat-accordion>
 
     <!-- Mapa -->
-    <mat-expansion-panel class="panel-claro">
+    <mat-expansion-panel class="panel-claro" [expanded]="true" (afterExpand)="recentrarMapa()">
       <mat-expansion-panel-header>
         <mat-panel-title>Ubicación de la propiedad</mat-panel-title>
         <mat-panel-description>
-          Mapa centrado en Los López, León (CP 37680)
+          Mapa centrado en la casa
         </mat-panel-description>
       </mat-expansion-panel-header>
 
       <p class="mat-hint">Haz click en el mapa, arrastra el marcador, o usa tu GPS para corregir la ubicación de la casa (aunque ya tenga una guardada).</p>
-      <google-map height="400px" width="100%" [center]="center" [zoom]="zoom" (mapClick)="onMapClick($event)">
+      <google-map height="400px" width="100%" [center]="center" [zoom]="zoom" (mapClick)="onMapClick($event)" (mapInitialized)="onMapInit($event)">
         <map-marker [position]="markerPosition" [options]="{draggable: true}" title="Casa" (mapDragend)="onMarkerDragEnd($event)"></map-marker>
       </google-map>
 
@@ -37,6 +41,61 @@
         <button mat-stroked-button color="accent" [disabled]="!ubicacionModificada" (click)="guardarUbicacion()">
           <mat-icon>place</mat-icon> Guardar ubicación
         </button>
+      </div>
+
+      <!-- Vista de calle (Street View): se puede marcar la casa y guardar la vista -->
+      <div *ngIf="enVistaCalle" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#eef6ff;border-radius:8px;padding:8px 12px">
+        <span>Vista de calle activa:</span>
+        <button mat-stroked-button color="primary" (click)="marcarCasaEnVista()"
+                title="Pone el marcador unos metros al frente de la camara, hacia donde estas viendo">
+          <mat-icon>push_pin</mat-icon> Marcar casa al frente
+        </button>
+        <button mat-stroked-button color="primary" (click)="guardarVistaCalle()"
+                title="Guarda esta vista (direccion, inclinacion y zoom) para abrirla asi la proxima vez">
+          <mat-icon>streetview</mat-icon> Guardar esta vista
+        </button>
+      </div>
+      <p class="mat-hint" *ngIf="waterHouse?.svPano && !enVistaCalle">
+        Esta casa tiene una vista de calle guardada.
+        <a href="javascript:void(0)" (click)="abrirVistaGuardada()">Ver vista guardada</a>
+      </p>
+    </mat-expansion-panel>
+
+    <!-- Fotos físicas de la casa (historial) -->
+    <mat-expansion-panel (opened)="cargarFotosCasa()">
+      <mat-expansion-panel-header>
+        <mat-panel-title>Fotos de la casa</mat-panel-title>
+        <mat-panel-description>Foto física actual e historial con fecha</mat-panel-description>
+      </mat-expansion-panel-header>
+
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+        <mat-form-field appearance="outline" style="width:170px">
+          <mat-label>Fecha de la foto</mat-label>
+          <input matInput type="date" [(ngModel)]="nuevaFotoFecha">
+        </mat-form-field>
+        <mat-form-field appearance="outline" style="width:260px">
+          <mat-label>Nota (opcional)</mat-label>
+          <input matInput [(ngModel)]="nuevaFotoNota" placeholder="Ej. fachada remodelada">
+        </mat-form-field>
+        <button mat-raised-button color="primary" type="button" [disabled]="subiendoFoto" (click)="inputFotoCasa.click()">
+          <mat-icon>add_a_photo</mat-icon> {{ subiendoFoto ? 'Subiendo...' : 'Agregar foto' }}
+        </button>
+        <input #inputFotoCasa type="file" accept="image/*" hidden (change)="subirFotoCasa($event)">
+      </div>
+
+      <p class="mat-hint" *ngIf="!fotosCasa.length">Esta casa aún no tiene fotos.</p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        <div *ngFor="let f of fotosCasa; let i = index" style="width:200px;border:1px solid #ddd;border-radius:8px;overflow:hidden;background:#fff">
+          <div style="height:140px;background:#eee;cursor:pointer;position:relative" (click)="verFotoCasa(f)">
+            <img *ngIf="fotoUrls[f.fotoId]" [src]="fotoUrls[f.fotoId]" alt="Foto de la casa" style="width:100%;height:100%;object-fit:cover">
+            <span *ngIf="i === 0" style="position:absolute;top:6px;left:6px;background:#2e7d32;color:#fff;border-radius:4px;padding:1px 8px;font-size:.8em">Actual</span>
+          </div>
+          <div style="padding:6px 8px;font-size:.9em">
+            <strong>{{ f.fechaFoto | date:'dd/MM/yyyy' }}</strong>
+            <div *ngIf="f.nota" style="opacity:.8">{{ f.nota }}</div>
+            <button mat-button color="warn" type="button" style="padding:0" (click)="cancelarFotoCasa(f)">Cancelar</button>
+          </div>
+        </div>
       </div>
     </mat-expansion-panel>
 
@@ -60,7 +119,7 @@
         </button>
         <mat-autocomplete #userAuto="matAutocomplete" [displayWith]="displayUser" (optionSelected)="onUserSelected($event)">
           <mat-option *ngFor="let user of userSearchResults" [value]="user">
-            N° {{ user.noUsuario }} - {{ user.nombreCompleto }}
+            N° {{ user.noUsuario }} - {{ user.nombreCompleto }}<small *ngIf="$any(user).calle || $any(user).casaTexto" style="opacity:.7"> · {{ $any(user).calle }}{{ $any(user).casaTexto ? ' #' + $any(user).casaTexto : '' }}</small>
           </mat-option>
         </mat-autocomplete>
         <mat-hint>Busca por N° de usuario, nombre o alias; el nombre se muestra para validar antes de asignarlo.</mat-hint>
@@ -218,6 +277,9 @@
         </mat-panel-title>
         <mat-panel-description fxLayout="row" fxLayoutAlign="space-between center">
           <span>Usuario #{{ user.noUsuario }} - {{ user.observaciones }}</span>
+          <button mat-icon-button color="primary" (click)="$event.stopPropagation(); verUsuario(user)" title="Abrir la ficha del usuario (pestaña nueva)">
+            <mat-icon>open_in_new</mat-icon>
+          </button>
           <button mat-icon-button color="warn" (click)="$event.stopPropagation(); onQuitarUsuario(user)" title="Quitar de la casa">
             <mat-icon>link_off</mat-icon>
           </button>

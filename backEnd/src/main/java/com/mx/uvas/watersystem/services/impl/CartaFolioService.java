@@ -26,6 +26,7 @@ public class CartaFolioService {
     private final IAvisoPadronRepository padronRepository;
     private final IAvisoBombaRepository bombaRepository;
     private final IAvisoMedidorRepository medidorRepository;
+    private final IAvisoComiteRepository comiteRepository;
     private final IAvisoResponsablePagoRepository responsablePagoRepository;
 
     @Transactional(readOnly = true)
@@ -57,6 +58,12 @@ public class CartaFolioService {
             for (AvisoMedidorEntity a : medidorRepository.findByFolioNotificacion(folio)) {
                 lista.add(armar("Aviso de instalación de medidor", a.getFolioNotificacion(), a.getWaterUser(), a.getNombreUsuarioTitular(),
                         a.getDomicilioToma(), a.getDateAdd(), a.estaCancelada() ? 0 : 1, a.getFechaEntrega(), a.getTipoEntrega(),
+                        a.getNombreReceptor(), a.getNombreNotificador()));
+            }
+            for (AvisoComiteEntity a : comiteRepository.findByFolioNotificacion(folio)) {
+                lista.add(armar("Aviso del Comité" + (a.getAsunto() != null ? " (" + a.getAsunto() + ")" : ""), a.getFolioNotificacion(),
+                        a.getWaterUser(), a.getNombreUsuarioTitular(), a.getDomicilioToma(), a.getDateAdd(),
+                        a.estaCancelada() ? 0 : 1, a.getFechaEntrega(), a.getTipoEntrega(),
                         a.getNombreReceptor(), a.getNombreNotificador()));
             }
             for (AvisoResponsablePagoEntity a : responsablePagoRepository.findByFolioNotificacion(folio)) {

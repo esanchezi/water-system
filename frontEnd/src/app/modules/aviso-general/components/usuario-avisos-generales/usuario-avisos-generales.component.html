@@ -1,0 +1,74 @@
+<p *ngIf="cargando">Cargando...</p>
+<p *ngIf="!cargando && filas.length === 0">Todavía no hay avisos generales dados de alta.</p>
+
+<table mat-table [dataSource]="filas" class="mat-cell" *ngIf="filas.length > 0">
+  <ng-container matColumnDef="titulo">
+    <th mat-header-cell *matHeaderCellDef>Aviso</th>
+    <td mat-cell *matCellDef="let f">{{ f.tituloAviso }}<br><small>{{ f.asuntoAviso }}</small></td>
+  </ng-container>
+  <ng-container matColumnDef="estado">
+    <th mat-header-cell *matHeaderCellDef>Enterado</th>
+    <td mat-cell *matCellDef="let f">
+      <span *ngIf="f.enterado" style="color:#2e7d32;font-weight:600;">Sí</span>
+      <span *ngIf="!f.enterado" style="color:#b26a00;font-weight:600;">Pendiente</span>
+    </td>
+  </ng-container>
+  <ng-container matColumnDef="fecha">
+    <th mat-header-cell *matHeaderCellDef>Fecha</th>
+    <td mat-cell *matCellDef="let f">{{ f.enterado ? (f.fechaEnterado | date:'dd/MM/yyyy') : '' }}</td>
+  </ng-container>
+  <ng-container matColumnDef="hoja">
+    <th mat-header-cell *matHeaderCellDef>Hoja</th>
+    <td mat-cell *matCellDef="let f">{{ f.enterado ? f.hojaNo : '' }}</td>
+  </ng-container>
+  <ng-container matColumnDef="renglon">
+    <th mat-header-cell *matHeaderCellDef>Renglón</th>
+    <td mat-cell *matCellDef="let f">{{ f.enterado ? f.renglonNo : '' }}</td>
+  </ng-container>
+  <ng-container matColumnDef="recibo">
+    <th mat-header-cell *matHeaderCellDef>Recibo</th>
+    <td mat-cell *matCellDef="let f">{{ f.enterado ? (f.folioRecibo || '') : '' }}</td>
+  </ng-container>
+  <ng-container matColumnDef="obs">
+    <th mat-header-cell *matHeaderCellDef>Observaciones</th>
+    <td mat-cell *matCellDef="let f">{{ f.enterado ? (f.comentario || '') : '' }}</td>
+  </ng-container>
+  <tr mat-header-row *matHeaderRowDef="columnas"></tr>
+  <tr mat-row *matRowDef="let row; columns: columnas"></tr>
+</table>
+
+<div *ngIf="pendientes.length > 0" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px;">
+  <mat-form-field appearance="fill" style="width: 280px;">
+    <mat-label>Aviso (asunto)</mat-label>
+    <mat-select [(ngModel)]="avisoId">
+      <mat-option *ngFor="let p of pendientes" [value]="p.avisoGeneralId">{{ p.tituloAviso }}</mat-option>
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="fill" style="width: 160px;">
+    <mat-label>Fecha de enterado</mat-label>
+    <input matInput type="date" [(ngModel)]="fecha">
+  </mat-form-field>
+  <mat-form-field appearance="fill" style="width: 90px;">
+    <mat-label>Hoja No.</mat-label>
+    <input matInput type="number" min="1" [(ngModel)]="hojaNo">
+  </mat-form-field>
+  <mat-form-field appearance="fill" style="width: 90px;">
+    <mat-label>Renglón</mat-label>
+    <input matInput type="number" min="1" [(ngModel)]="renglonNo">
+  </mat-form-field>
+  <mat-form-field appearance="fill" style="width: 160px;">
+    <mat-label>Medio</mat-label>
+    <mat-select [(ngModel)]="medio">
+      <mat-option *ngFor="let m of medios" [value]="m.valor">{{ m.etiqueta }}</mat-option>
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="fill" style="width: 130px;">
+    <mat-label>Folio recibo</mat-label>
+    <input matInput type="number" min="1" [(ngModel)]="folioRecibo">
+  </mat-form-field>
+  <mat-form-field appearance="fill" style="width: 260px;">
+    <mat-label>Observaciones</mat-label>
+    <input matInput [(ngModel)]="comentario" placeholder="Ej. se entregó con el recibo / sin firma">
+  </mat-form-field>
+  <button mat-raised-button color="primary" (click)="registrar()" [disabled]="!avisoId">Registrar enterado</button>
+</div>

@@ -8,6 +8,7 @@ import Swal from 'sweetalert2';
 import { WaterEgresoLineaModel, WaterEgresoModel } from 'src/app/modules/shared/models/WaterEgreso.model';
 import { WaterEgresoService } from 'src/app/modules/shared/services/water-egreso.service';
 import { NewEgresoComponent } from '../../components/new-egreso/new-egreso.component';
+import { EditarValeComponent } from '../../components/editar-vale/editar-vale.component';
 import { NewGastoComponent } from '../../components/new-gasto/new-gasto.component';
 import { FusionarValesComponent } from '../../components/fusionar-vales/fusionar-vales.component';
 
@@ -298,6 +299,34 @@ export class EgresoValesComponent implements OnInit {
   // tener que ir a "Gastos del mes" solo para esto. Ese gasto se queda
   // pendiente hasta que se junte con otros en un vale (desde Gastos del mes,
   // seleccionando por proveedor/categoría y emitiendo).
+  editarVale(vale: WaterEgresoModel): void {
+    const dialogRef = this.dialog.open(EditarValeComponent, { width: '720px', data: { vale } });
+    dialogRef.afterClosed().subscribe((r: any) => {
+      if (r === 1) {
+        this.openSnackBar('Vale actualizado', 'Éxito');
+        this.getVales();
+      }
+    });
+  }
+
+  // Agrega gastos directo a un vale ya emitido (ej. pagos de luz de meses
+  // anteriores). El diálogo queda abierto para capturar varios seguidos.
+  agregarGastoAVale(vale: WaterEgresoModel): void {
+    const etiqueta = vale.noFolio ? `folio ${vale.noFolio}` : `#${vale.aguaEgresosId}`;
+    const dialogRef = this.dialog.open(NewGastoComponent, {
+      width: '700px',
+      data: { valeId: vale.aguaEgresosId, valeEtiqueta: etiqueta }
+    });
+    dialogRef.afterClosed().subscribe((result: any) => {
+      if (result === 1) {
+        this.openSnackBar('Gasto(s) agregado(s) al vale', 'Éxito');
+        this.getVales();
+      } else if (result === 2) {
+        this.openSnackBar('Error al guardar el gasto', 'Error');
+      }
+    });
+  }
+
   openNewGastoDialog(): void {
     const dialogRef = this.dialog.open(NewGastoComponent, { width: '700px' });
     dialogRef.afterClosed().subscribe((result: any) => {

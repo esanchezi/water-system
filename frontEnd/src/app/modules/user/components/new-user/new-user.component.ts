@@ -24,6 +24,8 @@ export interface NewUserDialogData {
   preregistroId?: number;
   casaIdDestino?: number;
   nombrePrellenado?: string;
+  // Se llama con el usuario recién creado (ej. para ligarle cartas ya entregadas).
+  onCreado?: (usuario: any) => void;
 }
 
 @Component({
@@ -49,6 +51,27 @@ export class NewUserComponent implements OnInit {
   secciones:     CatalogOptionModel[] = [];
   frecuencias:   CatalogOptionModel[] = [];
   estatusPago:   CatalogOptionModel[] = [];
+  estatusComites: CatalogOptionModel[] = [];
+  // Usuario con corte: N de usuario 10001+ y estatus de Comite "corte".
+  conCorte = false;
+
+  onCorteChange(checked: boolean): void {
+    this.conCorte = checked;
+    if (checked) {
+      this.userService.getSiguienteNoUsuarioCorte().subscribe({
+        next: (n: number) => this.userForm.patchValue({ noUsuario: n }),
+        error: (e: any) => console.error(e)
+      });
+    } else {
+      this.userForm.patchValue({ noUsuario: '' });
+      this.sugerirNoUsuario();
+    }
+  }
+
+  private get estatusCorteId(): number | null {
+    const o = this.estatusComites.find(e => /corte/i.test(e.nombre));
+    return o ? o.catalogoOpcionesId : null;
+  }
 
   // Catálogo de calles (catálogo id 15, mismo que usa Nueva casa), filtrado
   // por la Sección elegida. "calle" es un select amarrado directo a este
@@ -69,6 +92,18 @@ export class NewUserComponent implements OnInit {
     this.getAmounts();
     this.aplicarCopia();
     this.aplicarPrellenadoPreregistro();
+    this.sugerirNoUsuario();
+  }
+
+  // N° de usuario sugerido: el último registrado + 1 (sin contar 10000 o más).
+  private sugerirNoUsuario(): void {
+    if (this.userForm.get('noUsuario')?.value) return;
+    this.userService.getSiguienteNoUsuario().subscribe({
+      next: (n: number) => {
+        if (!this.userForm.get('noUsuario')?.value) this.userForm.patchValue({ noUsuario: n });
+      },
+      error: (e: any) => console.error(e)
+    });
   }
 
   private initForm(): void {
@@ -87,10 +122,10 @@ export class NewUserComponent implements OnInit {
       nombre:             ['', Validators.required],
       nombre2:            [''],
       app:                ['', Validators.required],
-      apm:                ['', Validators.required],
+      apm:                [''],
       fkIdSeccion:        [this.ID_SECCION_DEFAULT, Validators.required],
       calle:              ['', Validators.required],
-      numero:             ['', Validators.required],
+      numero:             [''],
       referencia:         [''],
       entreCalle1:        [''],
     });
@@ -134,10 +169,20 @@ export class NewUserComponent implements OnInit {
   // nombre/apellidos), así que aquí solo se prellena el primer campo -- la
   // usuaria completa/corrige el resto al capturar.
   private aplicarPrellenadoPreregistro(): void {
-    if (!this.data?.preregistroId) return;
-    this.userForm.patchValue({
-      nombre: this.data.nombrePrellenado ?? ''
-    });
+    if (!this.data?.nombrePrellenado) return;
+    // Se separa el nombre completo: los dos últimos son apellidos, el resto nombre(s).
+    const partes = this.data.nombrePrellenado.trim().split(/\s+/);
+    if (partes.length >= 3) {
+      this.userForm.patchValue({
+        nombre: partes.slice(0, partes.length - 2).join(' '),
+        app: partes[partes.length - 2],
+        apm: partes[partes.length - 1]
+      });
+    } else if (partes.length === 2) {
+      this.userForm.patchValue({ nombre: partes[0], app: partes[1] });
+    } else {
+      this.userForm.patchValue({ nombre: partes[0] ?? '' });
+    }
   }
 
   private loadCatalogs(): void {
@@ -147,6 +192,10 @@ export class NewUserComponent implements OnInit {
     });
     this.catalogService.getOptionsByClave('FRECUENCIA_PAGO').subscribe({
       next: (opts) => this.frecuencias = opts,
+      error: (e: any) => console.error(e)
+    });
+    this.catalogService.getOptionsByClave('ESTATUS_COMITES').subscribe({
+      next: (opts) => this.estatusComites = opts,
       error: (e: any) => console.error(e)
     });
     this.catalogService.getOptionsByClave('ESTATUS_PAGO').subscribe({
@@ -204,7 +253,8 @@ export class NewUserComponent implements OnInit {
     return {
       cuotaId:         f.fkIdCuota,
       frecuenciaPagoId: f.fkFrecuenciaPagoId,
-      estatusPagoId:   f.estatusPagoId,
+      estatusPagoId:   f.estatusPagoId || null,
+      estatusComiteId: this.conCorte ? this.estatusCorteId : null,
       noUsuario:       f.noUsuario,
       alias:           f.alias,
       habitaDomicilio: f.habitaDomicilio,
@@ -230,6 +280,7 @@ export class NewUserComponent implements OnInit {
   private saveUserData(data: any): void {
     this.userService.saveUser(data).subscribe({
       next: (usuarioCreado: any) => {
+        this.data?.onCreado?.(usuarioCreado);
         // Si viene de "convertir a usuario" de un preregistro: enlazamos la
         // casa y marcamos el preregistro como convertido antes de cerrar,
         // para que quede en un solo paso (la usuaria no tiene que anotar

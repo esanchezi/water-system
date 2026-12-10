@@ -1,0 +1,125 @@
+<mat-card>
+  <mat-card-title>Todos los gastos</mat-card-title>
+  <mat-card-content>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px">
+      <mat-form-field appearance="outline" style="width:110px"><mat-label>Año</mat-label>
+        <mat-select [(ngModel)]="anio" (selectionChange)="filtrar()">
+          <mat-option value="">Todos</mat-option>
+          <mat-option *ngFor="let a of anios" [value]="'' + a">{{ a }}</mat-option>
+        </mat-select></mat-form-field>
+      <mat-form-field appearance="outline" style="width:140px"><mat-label>Mes</mat-label>
+        <mat-select [(ngModel)]="mes" (selectionChange)="filtrar()">
+          <mat-option value="">Todos</mat-option>
+          <mat-option *ngFor="let m of meses; let i = index" [value]="'' + (i + 1)">{{ m }}</mat-option>
+        </mat-select></mat-form-field>
+      <mat-form-field appearance="outline" style="width:170px"><mat-label>Categoría</mat-label>
+        <mat-select [(ngModel)]="categoria" (selectionChange)="filtrar()">
+          <mat-option value="">Todas</mat-option>
+          <mat-option *ngFor="let c of categorias" [value]="c">{{ c }}</mat-option>
+        </mat-select></mat-form-field>
+      <mat-form-field appearance="outline" style="width:170px"><mat-label>Situación</mat-label>
+        <mat-select [(ngModel)]="situacion" (selectionChange)="filtrar()">
+          <mat-option value="">Todas</mat-option>
+          <mat-option value="PENDIENTE">Pendiente de vale</mat-option>
+          <mat-option value="EN_VALE">En un vale</mat-option>
+          <mat-option value="VALE_DIRECTO">Vale de un solo pago</mat-option>
+        </mat-select></mat-form-field>
+      <mat-form-field appearance="outline" style="width:190px"><mat-label>Proyecto</mat-label>
+        <mat-select [(ngModel)]="proyectoFiltro" (selectionChange)="filtrar()">
+          <mat-option value="">Todos</mat-option>
+          <mat-option value="NONE">Sin proyecto</mat-option>
+          <mat-option *ngFor="let p of proyectos" [value]="'' + p.proyectoId">{{ p.nombre }}</mat-option>
+        </mat-select></mat-form-field>
+      <mat-form-field appearance="outline" style="width:240px"><mat-label>Buscar (proveedor, descripción, folio)</mat-label>
+        <input matInput [(ngModel)]="texto" (ngModelChange)="filtrar()"></mat-form-field>
+      <mat-form-field appearance="outline" style="width:130px"><mat-label>N° usuario</mat-label>
+        <input matInput type="number" min="0" [(ngModel)]="usuarioNo" (ngModelChange)="filtrar()"></mat-form-field>
+      <button mat-stroked-button color="primary" (click)="limpiar()" [disabled]="!hayFiltros"><mat-icon>filter_alt_off</mat-icon> Limpiar</button>
+      <button mat-button color="primary" (click)="cargar()"><mat-icon>refresh</mat-icon> Actualizar</button>
+    </div>
+
+    <p><strong>{{ filtrados.length }}</strong> gasto(s) en <strong>{{ vales.length }}</strong> vale(s) + <strong>{{ pendientes.length }}</strong> sin vale &middot; total <strong>${{ totalFiltrado | number:'1.2-2' }}</strong></p>
+    <p class="hint" *ngIf="cargando">Cargando...</p>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 12px;background:#fff8e1;border-radius:8px;margin-bottom:8px">
+      <button mat-stroked-button color="primary" (click)="seleccionarFiltrados()" [disabled]="!filtrados.length">Seleccionar los {{ filtrados.length }} filtrados</button>
+      <ng-container *ngIf="seleccion.size">
+        <strong>{{ seleccion.size }} seleccionado(s)</strong>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:220px"><mat-label>Asignar a proyecto</mat-label>
+          <mat-select [(ngModel)]="proyectoAsignar">
+            <mat-option *ngFor="let p of proyectos" [value]="p.proyectoId">{{ p.nombre }}</mat-option>
+          </mat-select></mat-form-field>
+        <button mat-flat-button color="primary" [disabled]="!proyectoAsignar" (click)="asignarSeleccion()">Asignar</button>
+        <button mat-stroked-button color="warn" (click)="asignarSeleccion(true)">Quitar proyecto</button>
+        <button mat-button (click)="limpiarSeleccion()">Limpiar selección</button>
+      </ng-container>
+    </div>
+
+    <!-- 1. Gastos sin vale -->
+    <ng-container *ngIf="pendientes.length">
+      <h3 style="margin:16px 0 4px;color:#e65100">Gastos sin vale ({{ pendientes.length }})</h3>
+      <table style="width:100%;border-collapse:collapse">
+      <tr style="text-align:left;font-size:.85em;opacity:.75">
+        <th></th><th>Fecha</th><th>Categoría</th><th>Proveedor / pagado a</th><th>Descripción</th><th>Comprobante</th><th>Proyecto</th><th>Usuarios</th><th style="text-align:right">Monto</th><th></th>
+      </tr>
+      <tr *ngFor="let g of pendientes" style="border-top:1px solid #e0e0e0;vertical-align:top">
+        <td><mat-checkbox [checked]="seleccion.has(g.aguaEgresosId)" (change)="alternarFila(g)"></mat-checkbox></td>
+        <td>{{ g.fechaPago | date:'dd/MM/yyyy' }}</td>
+        <td>{{ g.conceptoNombre || 'Sin categoría' }}</td>
+        <td>{{ g.proveedor || g.personaNombre || '-' }}</td>
+        <td>{{ g.descripcion || '' }}</td>
+        <td>{{ g.tipoComprobanteNombre || '-' }}</td>
+        <td>{{ g.proyectoNombre || '' }}</td>
+        <td><span *ngFor="let u of g.usuarios" style="display:inline-block;background:#e3f2fd;color:#0d47a1;border-radius:10px;padding:0 8px;margin-right:4px;font-size:.85em" [title]="u.nombre + ' (' + u.motivo + ')'">{{ u.noUsuario }}</span></td>
+        <td style="text-align:right">${{ g.monto | number:'1.2-2' }}</td>
+        <td style="white-space:nowrap">
+          <button mat-icon-button color="primary" matTooltip="Editar gasto" (click)="editar(g)"><mat-icon>edit</mat-icon></button>
+          <button mat-icon-button color="warn" matTooltip="Quitar gasto" (click)="quitar(g)"><mat-icon>delete</mat-icon></button>
+        </td>
+      </tr>
+      </table>
+    </ng-container>
+
+    <!-- 2. Vales, con detalle de sus gastos -->
+    <h3 style="margin:20px 0 4px" *ngIf="vales.length">Vales ({{ vales.length }})</h3>
+    <div *ngFor="let v of valesPagina" style="border:1px solid #e0e0e0;border-radius:8px;margin-bottom:8px">
+      <div style="display:flex;align-items:center;gap:12px;padding:6px 12px;background:#f5f7fa;border-radius:8px">
+        <mat-checkbox [checked]="valeSeleccionado(v)" (change)="alternarVale(v)" matTooltip="Seleccionar todos los gastos del vale"></mat-checkbox>
+        <span style="width:90px">{{ v.fecha | date:'dd/MM/yyyy' }}</span>
+        <strong style="width:110px">{{ v.folio ? 'Vale ' + v.folio : 'Vale sin folio' }}</strong>
+        <span style="width:120px">{{ v.categoria }}</span>
+        <span style="width:90px">{{ v.proveedor }}</span>
+        <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" [title]="v.descripcion">{{ v.descripcion }}</span>
+        <span style="opacity:.7">{{ v.directo ? 'un solo pago' : v.lineas.length + ' gasto(s)' }}</span>
+        <strong style="width:110px;text-align:right">${{ v.total | number:'1.2-2' }}</strong>
+        <button mat-icon-button color="primary" matTooltip="Editar vale" (click)="editarVale(v)"><mat-icon>edit</mat-icon></button>
+        <button mat-icon-button color="primary" matTooltip="Ver detalle (gastos del vale)" *ngIf="!v.directo" (click)="alternar(v)">
+          <mat-icon>{{ abiertos.has(v.valeId) ? 'expand_less' : 'expand_more' }}</mat-icon>
+        </button>
+      </div>
+      <table style="width:100%;border-collapse:collapse;margin:4px 0 6px" *ngIf="!v.directo && abiertos.has(v.valeId)">
+      <tr style="text-align:left;font-size:.85em;opacity:.75">
+        <th></th><th>Fecha</th><th>Categoría</th><th>Proveedor / pagado a</th><th>Descripción</th><th>Comprobante</th><th>Proyecto</th><th>Usuarios</th><th style="text-align:right">Monto</th><th></th>
+      </tr>
+      <tr *ngFor="let g of v.lineas" style="border-top:1px solid #e0e0e0;vertical-align:top">
+        <td><mat-checkbox [checked]="seleccion.has(g.aguaEgresosId)" (change)="alternarFila(g)"></mat-checkbox></td>
+        <td>{{ g.fechaPago | date:'dd/MM/yyyy' }}</td>
+        <td>{{ g.conceptoNombre || 'Sin categoría' }}</td>
+        <td>{{ g.proveedor || g.personaNombre || '-' }}</td>
+        <td>{{ g.descripcion || '' }}</td>
+        <td>{{ g.tipoComprobanteNombre || '-' }}</td>
+        <td>{{ g.proyectoNombre || '' }}</td>
+        <td><span *ngFor="let u of g.usuarios" style="display:inline-block;background:#e3f2fd;color:#0d47a1;border-radius:10px;padding:0 8px;margin-right:4px;font-size:.85em" [title]="u.nombre + ' (' + u.motivo + ')'">{{ u.noUsuario }}</span></td>
+        <td style="text-align:right">${{ g.monto | number:'1.2-2' }}</td>
+        <td style="white-space:nowrap">
+          <button mat-icon-button color="primary" matTooltip="Editar gasto" (click)="editar(g)"><mat-icon>edit</mat-icon></button>
+          <button mat-icon-button color="warn" matTooltip="Quitar gasto" (click)="quitar(g)"><mat-icon>delete</mat-icon></button>
+        </td>
+      </tr>
+      </table>
+    </div>
+    <p class="hint" *ngIf="!pendientes.length && !vales.length && !cargando">Sin resultados.</p>
+    <mat-paginator *ngIf="vales.length" [length]="vales.length" [pageIndex]="pagina" [pageSize]="tamano"
+                   [pageSizeOptions]="[25, 50, 100]" (page)="cambioPagina($event)" showFirstLastButtons></mat-paginator>
+  </mat-card-content>
+</mat-card>

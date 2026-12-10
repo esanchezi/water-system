@@ -83,7 +83,7 @@
             <mat-select [ngModel]="aguaUsuarioIdNuevo" (ngModelChange)="onUsuarioExistenteSeleccionado($event)">
               <mat-option [value]="null">-- Persona sin usuario (nombre libre) --</mat-option>
               <mat-option *ngFor="let u of usuariosCasaDisponibles" [value]="u.aguaUsuarioId">
-                N° {{ u.noUsuario }} - {{ u.nombreCompleto }} (cuota: {{ u.cuotaVigente != null ? ('$' + u.cuotaVigente) : 'sin cuota' }})
+                N° {{ u.noUsuario }} - {{ u.nombreCompleto }}<small *ngIf="$any(u).calle || $any(u).casaTexto" style="opacity:.7"> · {{ $any(u).calle }}{{ $any(u).casaTexto ? ' #' + $any(u).casaTexto : '' }}</small> (cuota: {{ u.cuotaVigente != null ? ('$' + u.cuotaVigente) : 'sin cuota' }})
               </mat-option>
             </mat-select>
           </mat-form-field>

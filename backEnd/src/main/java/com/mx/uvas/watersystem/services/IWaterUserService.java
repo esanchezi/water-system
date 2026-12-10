@@ -32,6 +32,12 @@ public interface IWaterUserService {
 
     List<AguaUsuarioSearchDTO> searchUsers(String term);
 
+    // Siguiente número de usuario consecutivo (sin contar los 10000 o más).
+    Integer siguienteNoUsuario();
+
+    // Siguiente N de usuario para usuarios con corte (10001 en adelante).
+    Integer siguienteNoUsuarioCorte();
+
     ResponseEntity<WaterUserRestResponse> assignHouse(Integer aguaUsuarioId, Integer casaId);
 
     ResponseEntity<WaterUserRestResponse> unassignHouse(Integer aguaUsuarioId);

@@ -3,3 +3,29 @@
   justify-content: flex-end;
   margin-bottom: 10px;
 }
+/* Pestañas estilo "píldora" (Lista / Mapa) */
+:host ::ng-deep .tabs-pro > .mat-mdc-tab-header {
+  background: #eef2f7;
+  border-radius: 12px;
+  padding: 4px;
+  margin: 8px 12px 12px;
+  border-bottom: none;
+}
+:host ::ng-deep .tabs-pro .mat-mdc-tab-header .mat-mdc-tab-label-container,
+:host ::ng-deep .tabs-pro .mat-mdc-tab-header .mat-mdc-tab-list { border: none; }
+:host ::ng-deep .tabs-pro .mat-mdc-tab {
+  height: 40px;
+  min-width: 140px;
+  border-radius: 9px;
+  opacity: 1;
+  color: #5b6573;
+  transition: background .2s ease, color .2s ease, box-shadow .2s ease;
+}
+:host ::ng-deep .tabs-pro .mat-mdc-tab:hover:not(.mdc-tab--active) { background: rgba(25, 118, 210, .08); }
+:host ::ng-deep .tabs-pro .mat-mdc-tab.mdc-tab--active {
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .18);
+}
+:host ::ng-deep .tabs-pro .mat-mdc-tab.mdc-tab--active .mdc-tab__text-label { color: #1976d2; font-weight: 600; }
+:host ::ng-deep .tabs-pro .mdc-tab-indicator { display: none; }
+:host ::ng-deep .tabs-pro .tab-label { display: inline-flex; align-items: center; gap: 8px; }

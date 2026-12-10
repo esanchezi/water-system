@@ -18,6 +18,14 @@ public interface IWaterUserRepository extends JpaRepository<WaterUserEntity,Inte
             "ORDER BY wu.noUsuario")
     WaterUserEntity findByNoUsuario(Integer noUser);
 
+    // Último número de usuario "normal" (los 10000 en adelante son especiales
+    // y no cuentan para el consecutivo).
+    @Query("SELECT MAX(wu.noUsuario) FROM WaterUserEntity wu WHERE wu.noUsuario < 10000")
+    Integer findMaxNoUsuarioRegular();
+
+    @Query("SELECT MAX(wu.noUsuario) FROM WaterUserEntity wu WHERE wu.noUsuario >= 10000")
+    Integer findMaxNoUsuarioCorte();
+
     @Query("SELECT wu " +
             "FROM WaterUserEntity wu " +
             "JOIN  wu.person p " +
@@ -29,7 +37,7 @@ public interface IWaterUserRepository extends JpaRepository<WaterUserEntity,Inte
             "wu.noUsuario,wu.aguaUsuarioId, p.personaId,a.direccionId,h.casaId, " +
             "p.nombre, COALESCE(p.nombre2, ''), p.app, COALESCE(p.apm, ''), COALESCE(wu.alias, ''), " +
             "CONCAT(a.calle, ' #', a.numero),h.nombre, " +
-            "cc.catalogoOpcionesId, h.casaNo, cc.nombre, a.calle, a.numero, sec.catalogoOpcionesId) " +
+            "cc.catalogoOpcionesId, h.casaNo, cc.nombre, a.calle, a.numero, sec.catalogoOpcionesId, COALESCE(h.lado, '')) " +
             "FROM  WaterUserEntity wu " +
             "JOIN  wu.person p " +
             "JOIN  wu.address a " +
@@ -58,6 +66,8 @@ public interface IWaterUserRepository extends JpaRepository<WaterUserEntity,Inte
     WaterUserDetailsDto getUserDetails(@Param("aguaUsuarioId") Integer aguaUsuarioId);
 
     List<WaterUserEntity> findAllByOrderByNoUsuario();
+
+    List<WaterUserEntity> findByWaterHouse_CasaIdAndEstatus(Integer casaId, Integer estatus);
 
     @Query("SELECT wu " +
             "FROM WaterUserEntity wu " +
@@ -108,9 +118,16 @@ public interface IWaterUserRepository extends JpaRepository<WaterUserEntity,Inte
                 COALESCE(p.app,''),' ',
                 COALESCE(p.apm,''),
                 CASE WHEN au.alias IS NOT NULL AND au.alias <> '' THEN CONCAT(' (', au.alias, ')') ELSE '' END
-            ) AS nombreCompleto
+            ) AS nombreCompleto,
+            CASE WHEN ac.casa_no IS NULL THEN ''
+                 WHEN ac.lado IS NOT NULL AND ac.lado <> '' THEN CONCAT(ac.casa_no, '-', ac.lado)
+                 ELSE CAST(ac.casa_no AS CHAR) END AS casaTexto,
+            COALESCE(cc.nombre, d.calle, '') AS calle
         FROM agua_usuario au
         INNER JOIN persona p ON p.persona_id = au.persona_id
+        LEFT JOIN agua_casa ac ON ac.casa_id = au.casa_id
+        LEFT JOIN catalogo_opciones cc ON cc.catalogo_opciones_id = ac.calle_id
+        LEFT JOIN direccion d ON d.direccion_id = au.direccion_id
         WHERE au.estatus = 1
         AND (
             au.no_usuario LIKE %:term%
@@ -119,8 +136,14 @@ public interface IWaterUserRepository extends JpaRepository<WaterUserEntity,Inte
             OR p.app LIKE %:term%
             OR p.apm LIKE %:term%
             OR au.alias LIKE %:term%
+            OR CONCAT_WS(' ', p.nombre, p.nombre2, p.app, p.apm) LIKE %:term%
         )
-        LIMIT 10
+        ORDER BY
+            CASE WHEN CAST(au.no_usuario AS CHAR) = :term THEN 0
+                 WHEN CONCAT_WS(' ', p.nombre, p.nombre2, p.app, p.apm) LIKE CONCAT(:term, '%') THEN 1
+                 ELSE 2 END,
+            au.no_usuario
+        LIMIT 40
     """, nativeQuery = true)
     List<AguaUsuarioSearchDTO> searchByNoUsuario(@Param("term") String term);
 

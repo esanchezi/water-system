@@ -232,6 +232,11 @@ public class AvisoAdeudoPdfService {
         // 22 Bis (ya está completo en la página 2/reglamento), y en cambio
         // sí es útil dejar constancia de la entrega anterior en la misma
         // carta que agrava la situación del usuario.
+        if (carta.notaConvenioIncumplido() != null && !carta.notaConvenioIncumplido().isBlank()) {
+            Paragraph notaConvenio = new Paragraph(carta.notaConvenioIncumplido(), fontItalicChico);
+            notaConvenio.setSpacingAfter(1.8f);
+            document.add(notaConvenio);
+        }
         if (esSegundo && carta.notaEntregaPrimerAviso() != null) {
             Paragraph notaEntrega = new Paragraph(carta.notaEntregaPrimerAviso(), fontItalicChico);
             notaEntrega.setSpacingAfter(1.8f);

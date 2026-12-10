@@ -49,3 +49,5 @@ mat-panel-title {
 .w-100 {
   width: 100%;
 }
+
+.chip-usuario { display:inline-block; background:#e3f2fd; color:#0d47a1; border-radius:10px; padding:0 8px; margin-right:4px; font-size:.85em; }

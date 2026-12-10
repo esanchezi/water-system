@@ -20,6 +20,8 @@ export interface NewConvenioDialogData {
   adeudo?: number;
   motivo?: string;
   fechaCompromisoPago?: string;
+  // Si viene, el diálogo EDITA este convenio.
+  convenio?: any;
 }
 
 @Component({
@@ -65,7 +67,21 @@ export class NewConvenioComponent implements OnInit {
     });
 
     const dialogData = this.data;
-    if (dialogData?.noUsuario) {
+    const edit = dialogData?.convenio;
+    if (edit) {
+      this.usuarioSeleccionado = { noUsuario: edit.noUsuario, nombreCompleto: edit.nombreUsuario };
+      this.convenioForm.get('noUsuario')?.setValue(edit.noUsuario);
+      this.convenioForm.patchValue({
+        noFolio: edit.noFolio ?? '',
+        fecha: edit.fecha ? String(edit.fecha).substring(0, 10) : '',
+        motivo: edit.motivo ?? '',
+        comentario: edit.comentario ?? '',
+        adeudo: edit.adeudo ?? '',
+        fechaCompromisoPago: edit.fechaCompromisoPago ? String(edit.fechaCompromisoPago).substring(0, 10) : ''
+      });
+      this.convenioForm.get('adeudo')?.clearValidators();
+      this.convenioForm.get('adeudo')?.updateValueAndValidity();
+    } else if (dialogData?.noUsuario) {
       // Ya viene el usuario desde la ficha de usuario: se salta el autocomplete.
       this.usuarioSeleccionado = { noUsuario: dialogData.noUsuario, nombreCompleto: dialogData.nombreUsuario };
       this.convenioForm.get('noUsuario')?.setValue(dialogData.noUsuario);
@@ -124,8 +140,24 @@ export class NewConvenioComponent implements OnInit {
     });
   }
 
+  get esEdicion(): boolean { return !!this.data?.convenio; }
+
   onSave(): void {
     const form = this.convenioForm.value;
+    if (this.esEdicion) {
+      this.agreementService.actualizar(this.data!.convenio.aguaConvenioId, {
+        noFolio: form.noFolio || null,
+        fecha: form.fecha,
+        motivo: form.motivo,
+        comentario: form.comentario,
+        adeudo: form.adeudo === '' || form.adeudo == null ? null : form.adeudo,
+        fechaCompromisoPago: form.fechaCompromisoPago || null
+      }).subscribe({
+        next: () => this.dialogRef.close(3),
+        error: () => this.dialogRef.close(2)
+      });
+      return;
+    }
     const cargos = (form.lineasArray as any[])
       .filter(l => Number(l.montoCondonado) > 0)
       .map(l => ({ aguaUsuarioCargoId: l.aguaUsuarioCargoId, montoCondonado: l.montoCondonado }));

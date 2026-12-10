@@ -141,9 +141,38 @@ export class ReceiptComponent implements OnInit {
     this.aplicarFiltros();
   }
 
+  private timerBusqueda: any;
+
   buscar(texto: string): void {
     this.texto = texto.trim().toLowerCase();
     this.aplicarFiltros();
+    // Si lo escrito es un número (folio o N° usuario) y no aparece en el rango
+    // de fechas cargado, se busca en TODOS los recibos y se agrega a la tabla.
+    clearTimeout(this.timerBusqueda);
+    if (/^\d+$/.test(this.texto) && this.dataSource.filteredData.length === 0) {
+      this.timerBusqueda = setTimeout(() => this.buscarFueraDeRango(this.texto), 400);
+    }
+  }
+
+  private buscarFueraDeRango(numero: string): void {
+    this.receiptService.getReceiptByNoFolioOrNoUser(numero).subscribe({
+      next: (resp: any) => {
+        if (resp.metadata?.[0]?.code !== '00') return;
+        const existentes = new Set(this.dataSource.data.map(r => r.aguaReciboId));
+        const nuevos = (resp.data || []).filter((r: WaterReceiptModel) => !existentes.has(r.aguaReciboId));
+        if (nuevos.length === 0) return;
+        this.dataSource.data = [...this.dataSource.data, ...nuevos];
+        this.dataSource.paginator = this.paginator;
+        this.aplicarFiltros();
+        this.openSnackBar(`Se encontraron ${nuevos.length} recibo(s) fuera del rango de fechas`, 'OK');
+      },
+      error: () => { /* 404 = no existe */ }
+    });
+  }
+
+  // Para búsquedas por nombre/texto: quita el rango de fechas conservando el texto.
+  buscarEnTodasLasFechas(): void {
+    this.verTodo();
   }
 
   aplicarFiltros(): void {

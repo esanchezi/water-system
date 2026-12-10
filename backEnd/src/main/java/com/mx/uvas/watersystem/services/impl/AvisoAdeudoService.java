@@ -7,6 +7,7 @@ import com.mx.uvas.watersystem.dto.AvisoAdeudoCambiarFechaPresentacionRequestDto
 import com.mx.uvas.watersystem.dto.AvisoAdeudoCancelarRequestDto;
 import com.mx.uvas.watersystem.dto.AvisoAdeudoEntregaRequestDto;
 import com.mx.uvas.watersystem.dto.AvisoAdeudoDto;
+import com.mx.uvas.watersystem.dto.SiguienteCartaConvenioDto;
 import com.mx.uvas.watersystem.dto.AvisoAdeudoGenerarRequestDto;
 import com.mx.uvas.watersystem.dto.UsuarioNoRegistradoDto;
 import com.mx.uvas.watersystem.dto.UsuarioManualAdeudoDto;
@@ -138,8 +139,11 @@ public class AvisoAdeudoService {
     public ResponseEntity<AdeudoLuzUsuarioRestResponse> candidatosPorCalle(Integer calleId) {
         AdeudoLuzUsuarioRestResponse response = new AdeudoLuzUsuarioRestResponse();
         try {
+            long t0 = System.currentTimeMillis();
             List<AdeudoLuzUsuarioDto> lista = adeudoLuzService.calcularParaCalle(calleId);
+            long t1 = System.currentTimeMillis();
             enriquecerConUltimoAviso(lista);
+            long t2 = System.currentTimeMillis();
             response.setData(lista);
             response.addMetadata(Constants.OK_RESPONSE_MESSAGE, Constants.OK_RESPONSE_CODE, "Candidatos encontrados");
             return ResponseEntity.ok(response);
@@ -285,6 +289,117 @@ public class AvisoAdeudoService {
                 avisoAdeudoRepository.save(p);
             }
         }
+    }
+
+    // Una persona que no estaba en el sistema ya fue dada de alta (o ya existía):
+    // se liga a ese usuario esta carta y todas las demás cartas SIN usuario
+    // con el mismo nombre, para que su historial quede junto. No crea cargos.
+    @Transactional
+    public ResponseEntity<AvisoAdeudoRestResponse> vincularUsuario(Integer avisoAdeudoId, Integer aguaUsuarioId) {
+        AvisoAdeudoRestResponse response = new AvisoAdeudoRestResponse();
+        try {
+            Optional<AvisoAdeudoEntity> avisoOpt = avisoAdeudoRepository.findById(avisoAdeudoId);
+            Optional<WaterUserEntity> usuarioOpt = waterUserRepository.findById(aguaUsuarioId);
+            if (avisoOpt.isEmpty() || usuarioOpt.isEmpty()) {
+                response.addMetadata(Constants.ERROR_RESPONSE_MESSAGE, Constants.ERROR_RESPONSE_CODE, "Carta o usuario no encontrado");
+                return ResponseEntity.badRequest().body(response);
+            }
+            AvisoAdeudoEntity aviso = avisoOpt.get();
+            if (aviso.getWaterUser() != null) {
+                response.addMetadata(Constants.ERROR_RESPONSE_MESSAGE, Constants.ERROR_RESPONSE_CODE, "Esta carta ya tiene un usuario vinculado");
+                return ResponseEntity.badRequest().body(response);
+            }
+            WaterUserEntity usuario = usuarioOpt.get();
+            String nombre = normalizarNombre(aviso.getNombreUsuarioTitular());
+            List<AvisoAdeudoEntity> aLigar = new java.util.ArrayList<>();
+            aLigar.add(aviso);
+            for (AvisoAdeudoEntity otro : avisoAdeudoRepository.findAll()) {
+                if (otro.getWaterUser() == null && !otro.getAvisoAdeudoId().equals(aviso.getAvisoAdeudoId())
+                        && !nombre.isEmpty() && nombre.equals(normalizarNombre(otro.getNombreUsuarioTitular()))) {
+                    aLigar.add(otro);
+                }
+            }
+            for (AvisoAdeudoEntity a : aLigar) {
+                a.setWaterUser(usuario);
+            }
+            avisoAdeudoRepository.saveAll(aLigar);
+
+            // Ya con usuario, cada carta (no cancelada) genera su cargo de aviso
+            // igual que si se hubiera impreso a nombre del usuario. El cargo se
+            // fecha con el día de la carta; si ya existía (mismo folio) no se
+            // duplica.
+            Integer userIdAdd = currentUserService.getCurrentUserId();
+            int cargos = 0;
+            double montoCargos = 0d;
+            for (AvisoAdeudoEntity a : aLigar) {
+                if (a.estaCancelada()) continue;
+                LocalDateTime fechaCarta = a.getDateAdd() != null ? a.getDateAdd() : LocalDateTime.now();
+                double monto = crearCargoAviso(usuario, a.getTipoAviso(), a.getFolioNotificacion(), userIdAdd, fechaCarta);
+                if (monto > 0) {
+                    cargos++;
+                    montoCargos += monto;
+                }
+            }
+
+            response.setData(aLigar.stream().map(avisoAdeudoMapper::entityToDto).toList());
+            response.addMetadata(Constants.OK_RESPONSE_MESSAGE, Constants.OK_RESPONSE_CODE,
+                    aLigar.size() + " carta(s) vinculada(s) al usuario " + usuario.getNoUsuario()
+                            + "; " + cargos + " cargo(s) de aviso creado(s)"
+                            + (cargos > 0 ? " por " + NumberFormat.getCurrencyInstance(new Locale("es", "MX")).format(montoCargos) : ""));
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            return ResponseHandler.handleInternalServerError(response, "Error al vincular la carta con el usuario", e);
+        }
+    }
+
+    // Corrige el nombre de la carta de una persona SIN usuario en el sistema.
+    // Con aplicarATodas, también el de las demás cartas sin usuario que tenían
+    // ese mismo nombre. No toca "estatus" ni cartas ligadas a un usuario.
+    @Transactional
+    public ResponseEntity<AvisoAdeudoRestResponse> cambiarNombre(Integer avisoAdeudoId, String nombreNuevo, boolean aplicarATodas) {
+        AvisoAdeudoRestResponse response = new AvisoAdeudoRestResponse();
+        try {
+            if (nombreNuevo == null || nombreNuevo.isBlank()) {
+                response.addMetadata(Constants.ERROR_RESPONSE_MESSAGE, Constants.ERROR_RESPONSE_CODE, "Indica el nombre");
+                return ResponseEntity.badRequest().body(response);
+            }
+            Optional<AvisoAdeudoEntity> avisoOpt = avisoAdeudoRepository.findById(avisoAdeudoId);
+            if (avisoOpt.isEmpty()) {
+                response.addMetadata(Constants.ERROR_RESPONSE_MESSAGE, Constants.ERROR_RESPONSE_CODE, "Carta no encontrada");
+                return ResponseEntity.badRequest().body(response);
+            }
+            AvisoAdeudoEntity aviso = avisoOpt.get();
+            if (aviso.getWaterUser() != null) {
+                response.addMetadata(Constants.ERROR_RESPONSE_MESSAGE, Constants.ERROR_RESPONSE_CODE,
+                        "Esta carta ya tiene usuario: el nombre se corrige en la ficha del usuario");
+                return ResponseEntity.badRequest().body(response);
+            }
+            String nuevo = nombreNuevo.trim().replaceAll("\\s+", " ");
+            String anterior = normalizarNombre(aviso.getNombreUsuarioTitular());
+            List<AvisoAdeudoEntity> aCambiar = new java.util.ArrayList<>();
+            aCambiar.add(aviso);
+            if (aplicarATodas && !anterior.isEmpty()) {
+                for (AvisoAdeudoEntity otro : avisoAdeudoRepository.findAll()) {
+                    if (otro.getWaterUser() == null && !otro.getAvisoAdeudoId().equals(aviso.getAvisoAdeudoId())
+                            && anterior.equals(normalizarNombre(otro.getNombreUsuarioTitular()))) {
+                        aCambiar.add(otro);
+                    }
+                }
+            }
+            aCambiar.forEach(a -> a.setNombreUsuarioTitular(nuevo));
+            avisoAdeudoRepository.saveAll(aCambiar);
+
+            response.setData(aCambiar.stream().map(avisoAdeudoMapper::entityToDto).toList());
+            response.addMetadata(Constants.OK_RESPONSE_MESSAGE, Constants.OK_RESPONSE_CODE,
+                    "Nombre actualizado en " + aCambiar.size() + " carta(s). Las cartas ya impresas conservan el nombre anterior: reimprímelas si hace falta.");
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            return ResponseHandler.handleInternalServerError(response, "Error al cambiar el nombre", e);
+        }
+    }
+
+    private String normalizarNombre(String nombre) {
+        return nombre == null ? "" : nombre.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
     // Multa acumulada de una persona sin usuario: lo que se lleva en avisos
@@ -467,8 +582,10 @@ public class AvisoAdeudoService {
         if (convenio.getFechaCompromisoPago() != null) {
             aviso.setFechaCompromiso(convenio.getFechaCompromisoPago());
         }
-        if (convenio.getOrigen() == null) {
-            convenio.setOrigen("CARTA");
+        if (convenio.getOrigen() == null || convenio.getFolioAvisoOrigen() == null) {
+            // Un convenio nacido en un recibo conserva su origen RECIBO, pero
+            // queda ligado a la carta (folio y ciclo) para el seguimiento.
+            if (convenio.getOrigen() == null) convenio.setOrigen("CARTA");
             convenio.setFolioAvisoOrigen(aviso.getFolioNotificacion());
             convenio.setCicloFolio(cicloFolioDe(aviso));
             convenio.setCicloNumero(cicloNumeroDe(aviso));
@@ -508,6 +625,35 @@ public class AvisoAdeudoService {
         }
     }
 
+    // Tipo ("PRIMERO"/"SEGUNDO") de la carta activa con ese folio, o null.
+    @Transactional(readOnly = true)
+    public String tipoAvisoPorFolio(Integer folio) {
+        if (folio == null) return null;
+        return avisoAdeudoRepository.findByFolioNotificacion(folio).stream()
+                .filter(a -> !a.estaCancelada()).map(AvisoAdeudoEntity::getTipoAviso).findFirst().orElse(null);
+    }
+
+    // Lo usa WaterReceiptService: el convenio capturado en un recibo se liga a
+    // una carta del MISMO usuario (que no esté cancelada). Si no cuadra, no
+    // hace nada (el recibo y el convenio ya quedaron guardados).
+    @Transactional
+    public boolean ligarConvenioDeRecibo(Integer avisoAdeudoId, WaterAgreementEntity convenio) {
+        Optional<AvisoAdeudoEntity> opt = avisoAdeudoRepository.findById(avisoAdeudoId);
+        if (opt.isEmpty() || convenio == null) return false;
+        AvisoAdeudoEntity aviso = opt.get();
+        if (aviso.estaCancelada() || aviso.getWaterUser() == null || convenio.getWaterUser() == null
+                || !aviso.getWaterUser().getAguaUsuarioId().equals(convenio.getWaterUser().getAguaUsuarioId())) {
+            return false;
+        }
+        vincularConvenio(aviso, convenio, currentUserService.getCurrentUserId());
+        avisoAdeudoRepository.save(aviso);
+        return true;
+    }
+
+    public Double adeudoDeCarta(Integer avisoAdeudoId) {
+        return avisoAdeudoRepository.findById(avisoAdeudoId).map(AvisoAdeudoEntity::getAdeudoTotal).orElse(null);
+    }
+
     // Lo usa WaterAgreementService al crear un convenio desde una carta.
     @Transactional
     public void ligarConvenioNuevo(Integer avisoAdeudoId, WaterAgreementEntity convenio) {
@@ -535,6 +681,10 @@ public class AvisoAdeudoService {
             if (request.getFechaPresentacion() != null) {
                 aviso.setFechaPresentacion(request.getFechaPresentacion());
                 aviso.setDiaPresentacionPendiente(false);
+            }
+            // Fecha acordada con el usuario (aparte del día que pide el Comité).
+            if (request.getFechaPresentacionAcordada() != null) {
+                aviso.setFechaPresentacionAcordada(request.getFechaPresentacionAcordada());
             }
             aviso.setTipoEntrega(request.getTipoEntrega());
             aviso.setNombreReceptor(request.getNombreReceptor());
@@ -619,10 +769,6 @@ public class AvisoAdeudoService {
                 response.addMetadata(Constants.ERROR_RESPONSE_MESSAGE, Constants.ERROR_RESPONSE_CODE, "Indica la nueva fecha de presentación");
                 return ResponseEntity.badRequest().body(response);
             }
-            if (request.getComentario() == null || request.getComentario().isBlank()) {
-                response.addMetadata(Constants.ERROR_RESPONSE_MESSAGE, Constants.ERROR_RESPONSE_CODE, "Indica el motivo del cambio");
-                return ResponseEntity.badRequest().body(response);
-            }
             Optional<AvisoAdeudoEntity> avisoOpt = avisoAdeudoRepository.findById(avisoAdeudoId);
             if (avisoOpt.isEmpty()) {
                 response.addMetadata(Constants.ERROR_RESPONSE_MESSAGE, Constants.ERROR_RESPONSE_CODE, "Aviso no encontrado");
@@ -635,6 +781,21 @@ public class AvisoAdeudoService {
             }
             if (aviso.getFechaAtencion() != null) {
                 response.addMetadata(Constants.ERROR_RESPONSE_MESSAGE, Constants.ERROR_RESPONSE_CODE, "El aviso ya fue atendido, no se puede reprogramar");
+                return ResponseEntity.badRequest().body(response);
+            }
+            // Si la carta solo traía el MES (día por definir), esto NO es una
+            // reprogramación: es la primera vez que se fija el día. No se
+            // marca "Reprogramada" ni se exige motivo.
+            if (Boolean.TRUE.equals(aviso.getDiaPresentacionPendiente())) {
+                aviso.setFechaPresentacion(request.getFechaPresentacion());
+                aviso.setDiaPresentacionPendiente(false);
+                avisoAdeudoRepository.save(aviso);
+                response.setData(List.of(avisoAdeudoMapper.entityToDto(aviso)));
+                response.addMetadata(Constants.OK_RESPONSE_MESSAGE, Constants.OK_RESPONSE_CODE, "Día de presentación definido");
+                return ResponseEntity.ok(response);
+            }
+            if (request.getComentario() == null || request.getComentario().isBlank()) {
+                response.addMetadata(Constants.ERROR_RESPONSE_MESSAGE, Constants.ERROR_RESPONSE_CODE, "Indica el motivo del cambio");
                 return ResponseEntity.badRequest().body(response);
             }
             if (aviso.getFechaPresentacionOriginal() == null) {
@@ -729,6 +890,45 @@ public class AvisoAdeudoService {
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             return ResponseHandler.handleInternalServerError(response, "Error al consultar avisos pendientes de atención", e);
+        }
+    }
+
+    // Un recibo dejó en $0 el cargo de una carta (línea con "Cargo a liquidar"):
+    // la carta pasa a cobrada (PAGADO + folio del recibo). NO toca el convenio
+    // ni el adeudo.
+    @Transactional
+    public void cartaCobradaPorCargo(WaterUserChargeEntity cargo, Integer abonoId, double abonoMonto, Integer folioRecibo) {
+        if (cargo == null || cargo.getWaterUser() == null || cargo.getDescripcion() == null) {
+            return;
+        }
+        // El saldo en memoria puede no incluir aún el abono recién guardado.
+        boolean incluido = cargo.getPagos() != null && cargo.getPagos().stream()
+                .anyMatch(p -> abonoId != null && abonoId.equals(p.getAguaUsuarioCargoPagoId()));
+        double saldo = cargo.getSaldo() - (incluido ? 0d : abonoMonto);
+        if (saldo > 0.009) {
+            return;
+        }
+        Integer usuarioId = cargo.getWaterUser().getAguaUsuarioId();
+        // Se buscan TODAS las cartas no canceladas (no solo findEntregadasPorUsuario):
+        // esa consulta oculta los Primeros que ya tienen Segundo posterior, y el cargo
+        // de un Primer aviso ya superado también se puede cobrar (caso folio 62/84).
+        for (AvisoAdeudoEntity aviso : avisoAdeudoRepository.findNoCanceladasDeUsuarios(List.of(usuarioId))) {
+            if (aviso.getFechaEntrega() == null) continue;
+            String tipoTexto = "SEGUNDO".equalsIgnoreCase(aviso.getTipoAviso()) ? "Segundo aviso" : "Primer aviso";
+            if (!cargo.getDescripcion().equals(tipoTexto + " de adeudo -- folio " + aviso.getFolioNotificacion())) {
+                continue;
+            }
+            if ("PAGADO".equals(aviso.getResultadoAtencion())) {
+                return;
+            }
+            aviso.setResultadoAtencion("PAGADO");
+            aviso.setFolioReciboVinculado(folioRecibo);
+            if (aviso.getFechaAtencion() == null) {
+                aviso.setFechaAtencion(LocalDateTime.now());
+            }
+            aviso.recalcularEstado();
+            avisoAdeudoRepository.save(aviso);
+            return;
         }
     }
 
@@ -838,6 +1038,9 @@ public class AvisoAdeudoService {
                 // El seguimiento del convenio vive en el módulo de Convenios.
                 sincronizarConvenio(aviso, aviso.getUserIdAtencion());
             }
+            // Marcar la carta como cobrada solo cierra el cargo de la carta (su multa):
+            // NO toca el convenio ni el adeudo -- el estatus del convenio se
+            // cambia aparte, desde Convenios.
             avisoAdeudoRepository.save(aviso);
 
             response.setData(List.of(avisoAdeudoMapper.entityToDto(aviso)));
@@ -890,6 +1093,12 @@ public class AvisoAdeudoService {
         List<Integer> omitidos = new ArrayList<>();
         List<CartaAdeudoDatos> cartas = new ArrayList<>();
         List<AvisoAdeudoEntity> paraGuardar = new ArrayList<>();
+
+        // Carta por incumplimiento de convenio (desde Convenios): su texto se
+        // imprime en la carta y el convenio queda marcado como Incumplido.
+        WaterAgreementEntity convenioIncumplido = request.getAguaConvenioIncumplidoId() != null
+                ? waterAgreementRepository.findById(request.getAguaConvenioIncumplidoId()).orElse(null) : null;
+        String notaConvenio = notaConvenioIncumplido(convenioIncumplido);
 
         Integer siguienteFolio = Optional.ofNullable(avisoAdeudoRepository.findMaxFolio()).orElse(0) + 1;
         Integer userIdAdd = currentUserService.getCurrentUserId();
@@ -989,7 +1198,8 @@ public class AvisoAdeudoService {
                     notaEntregaPrimerAviso,
                     mantenimientoPendiente,
                     mantenimientoPorAnioTexto,
-                    null
+                    null,
+                    notaConvenio
             ));
 
             // El snapshot del historial guarda el nombre SIN el número al
@@ -1007,6 +1217,7 @@ public class AvisoAdeudoService {
                     .noFolioUltimoPago(adeudo.getNoFolioUltimoPago())
                     .fechaUltimoPago(adeudo.getFechaUltimoPago())
                     .multaAcumulada(multaAcumulada)
+                    .convenioIncumplidoId(convenioIncumplido != null ? convenioIncumplido.getAguaConvenioId() : null)
                     .fechaPresentacion(request.getFechaPresentacion())
                         .diaPresentacionPendiente(true)
                     .estatus(1)
@@ -1259,6 +1470,9 @@ public class AvisoAdeudoService {
         for (AvisoAdeudoEntity nuevo : paraGuardar) {
             marcarPrimerosSuperados(nuevo);
         }
+        if (convenioIncumplido != null && !cartas.isEmpty()) {
+            marcarConvenioIncumplido(convenioIncumplido, userIdAdd);
+        }
 
         return new GenerarAvisosResultado(pdf, cartas.size(), omitidos);
     }
@@ -1324,8 +1538,83 @@ public class AvisoAdeudoService {
                 nota,
                 sinUsuario ? mantenimientoNoRegistrado() : 0d,
                 sinUsuario ? mantenimientoNoRegistradoTexto(formatoMoneda) : "",
-                null);
+                null,
+                a.getConvenioIncumplidoId() != null
+                        ? notaConvenioIncumplido(waterAgreementRepository.findById(a.getConvenioIncumplidoId()).orElse(null)) : null);
         return avisoAdeudoPdfService.generarLote(List.of(carta));
+    }
+
+    // Texto de la carta cuando se genera por incumplir un convenio.
+    private String notaConvenioIncumplido(WaterAgreementEntity c) {
+        if (c == null) return null;
+        StringBuilder t = new StringBuilder("El usuario celebró un convenio de pago");
+        if (c.getFecha() != null) t.append(" el ").append(c.getFecha().format(FORMATO_FECHA));
+        if (c.getNoFolio() != null) t.append(" (folio ").append(c.getNoFolio()).append(")");
+        if (c.getFechaCompromisoPago() != null) {
+            t.append(", comprometiéndose a pagar a más tardar el ").append(c.getFechaCompromisoPago().format(FORMATO_FECHA));
+        }
+        t.append(", y NO cumplió con lo acordado; por eso se emite esta carta conforme al procedimiento de cobranza.");
+        return t.toString();
+    }
+
+    // Deja el convenio con estatus "Incumplido" (opción del catálogo
+    // ESTATUS_CONVENIO; si no existe, no se toca nada). No usa "estatus".
+    private void marcarConvenioIncumplido(WaterAgreementEntity convenio, Integer userId) {
+        marcarConvenioEstatus(convenio, "Incumplido", userId);
+    }
+
+    // Cambia el estatus del convenio a la opción del catálogo ESTATUS_CONVENIO
+    // con ese nombre (si no existe, no se toca nada). No usa "estatus".
+    private void marcarConvenioEstatus(WaterAgreementEntity convenio, String nombreEstatus, Integer userId) {
+        catalogOptionsRepository.findByCatalog_ClaveAndNombreAndEstatus("ESTATUS_CONVENIO", nombreEstatus, 1).ifPresent(op -> {
+            convenio.setEstatusConvenio(op);
+            convenio.setUserIdUpdate(userId);
+            convenio.setDateUpdate(LocalDateTime.now());
+            waterAgreementRepository.save(convenio);
+        });
+    }
+
+    // Qué carta procede a partir de un convenio incumplido, según las cartas
+    // que ya tiene el usuario: sin cartas o ciclo cerrado por pago ->
+    // Primero; Primero entregado -> Segundo; Segundo ya generado -> corte.
+    @Transactional(readOnly = true)
+    public ResponseEntity<com.mx.uvas.watersystem.utils.RestResponse<SiguienteCartaConvenioDto>> siguienteCartaDeConvenio(Integer aguaConvenioId) {
+        var response = new com.mx.uvas.watersystem.utils.RestResponse<SiguienteCartaConvenioDto>();
+        try {
+            WaterAgreementEntity convenio = waterAgreementRepository.findById(aguaConvenioId).orElse(null);
+            if (convenio == null || convenio.getWaterUser() == null) {
+                response.addMetadata(Constants.ERROR_RESPONSE_MESSAGE, Constants.ERROR_RESPONSE_CODE, "Convenio no encontrado");
+                return ResponseEntity.badRequest().body(response);
+            }
+            Integer usuarioId = convenio.getWaterUser().getAguaUsuarioId();
+            SiguienteCartaConvenioDto r = new SiguienteCartaConvenioDto();
+            r.setAguaUsuarioId(usuarioId);
+            AvisoAdeudoEntity ultima = avisoAdeudoRepository.findNoCanceladasPorUsuario(usuarioId).stream().findFirst().orElse(null);
+            if (ultima == null) {
+                r.setTipoAviso("PRIMERO");
+                r.setMensaje("El usuario no tiene cartas: procede el Primer aviso.");
+            } else {
+                r.setFolioBase(ultima.getFolioNotificacion());
+                String res = ultima.getResultadoAtencion() == null ? "" : ultima.getResultadoAtencion();
+                boolean cerradaPorPago = ultima.getFechaAtencion() != null && (res.equals("PAGADO") || res.equals("CONDONADO"));
+                if (cerradaPorPago) {
+                    r.setTipoAviso("PRIMERO");
+                    r.setMensaje("Su última carta (folio " + ultima.getFolioNotificacion() + ") ya se cerró por pago: procede un nuevo Primer aviso.");
+                } else if ("SEGUNDO".equalsIgnoreCase(ultima.getTipoAviso())) {
+                    r.setMensaje("Ya tiene Segundo aviso (folio " + ultima.getFolioNotificacion() + "): procede el corte, no otra carta.");
+                } else if (ultima.getFechaEntrega() == null) {
+                    r.setMensaje("El Primer aviso (folio " + ultima.getFolioNotificacion() + ") todavía no se entrega: regístrale la entrega primero.");
+                } else {
+                    r.setTipoAviso("SEGUNDO");
+                    r.setMensaje("Su Primer aviso (folio " + ultima.getFolioNotificacion() + ") ya se entregó: procede el Segundo aviso.");
+                }
+            }
+            response.setData(List.of(r));
+            response.addMetadata(Constants.OK_RESPONSE_MESSAGE, Constants.OK_RESPONSE_CODE, "Calculado");
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            return ResponseHandler.handleInternalServerError(response, "Error al calcular la carta del convenio", e);
+        }
     }
 
     // "Calle #número" -- mismo criterio que AdeudoLuzService.buildDomicilio()
@@ -1496,6 +1785,10 @@ public class AvisoAdeudoService {
             comoSeEntrego = "sin encontrar a persona alguna en el domicilio; se fijó copia, ante testigos";
         } else if ("ABONO".equalsIgnoreCase(tipoEntrega)) {
             comoSeEntrego = "no se dejó, ya que el usuario realizó un abono en el momento";
+        } else if ("COMPROMISO".equalsIgnoreCase(tipoEntrega)) {
+            comoSeEntrego = "sin que el usuario recibiera el documento; se comprometió a presentarse"
+                    + (primero.getFechaPresentacionAcordada() != null
+                        ? " el " + primero.getFechaPresentacionAcordada().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) : "");
         } else {
             comoSeEntrego = "conforme consta en el acta de notificación respectiva";
         }

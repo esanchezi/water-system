@@ -1,0 +1,13 @@
+.tarjeta { margin: 16px; }
+.hint { color: #666; font-size: 0.9em; }
+.fila { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 8px; }
+.w-100 { width: 100%; }
+.tabla { width: 100%; }
+.fila-seleccionada { background: #e8f0fe; }
+tr.fila-click { cursor: pointer; }
+.hojas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.hoja { width: 180px; border: 1px solid #ccc; border-radius: 6px; padding: 6px; text-align: center; }
+.hoja img { width: 100%; height: 130px; object-fit: contain; cursor: zoom-in; background: #f4f4f4; }
+.estado-ok { color: #2e7d32; font-weight: 600; }
+.estado-pend { color: #b26a00; font-weight: 600; }
+.estado-anulado { color: #b71c1c; }

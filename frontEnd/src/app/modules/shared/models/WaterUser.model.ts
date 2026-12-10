@@ -32,6 +32,8 @@ export interface WaterUserModel{
     email: string;
     observaciones: string;
     casaNo: number;
+    casaNoTexto?: string;
+    calleNombre?: string;
     person : PersonModel;
     adress : AdressModel;
   }
@@ -56,6 +58,7 @@ export interface WaterUserModel{
     numeroTexto: string;
     // Sección capturada en la dirección (para calles repetidas entre secciones).
     seccionTextoId?: number;
+    casaLado?: string;
   }
 
   export interface WaterUserDetailModel{
@@ -101,6 +104,12 @@ export interface WaterUserModel{
     nombre: string;
     calle: string;
     lado: string;
+    tipo?: string; // CASA | TERRENO
+    sinToma?: boolean | null;
+    svPano?: string | null;
+    svHeading?: number | null;
+    svPitch?: number | null;
+    svZoom?: number | null;
     observaciones: string;
     lat: number; // coordenada en grados decimales
     lng: number; // coordenada en grados decimales

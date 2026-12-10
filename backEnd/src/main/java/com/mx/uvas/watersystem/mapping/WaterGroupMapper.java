@@ -27,6 +27,8 @@ public class WaterGroupMapper {
     public WaterUserDto waterUserEntityToDto(WaterUserEntity entity) {
         var response = new WaterUserDto();
         BeanUtils.copyProperties(entity,response);
+        response.setCasaNoTexto(com.mx.uvas.watersystem.utils.CasaCalleHelper.casaTexto(entity));
+        response.setCalleNombre(com.mx.uvas.watersystem.utils.CasaCalleHelper.calle(entity));
         if (entity.getPerson() != null){
             var person = new PersonDto();
             BeanUtils.copyProperties(entity.getPerson(),person);

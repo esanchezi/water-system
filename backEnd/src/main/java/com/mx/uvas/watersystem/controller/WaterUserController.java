@@ -37,6 +37,19 @@ public class WaterUserController {
         return waterUserService.findByNoUser(noUser);
     }
 
+    // Sugerencia de N° de usuario para el alta: último registrado + 1, sin
+    // contar los números de 10000 en adelante.
+    @GetMapping("/siguienteNoUsuario")
+    public Integer siguienteNoUsuario() {
+        return waterUserService.siguienteNoUsuario();
+    }
+
+    // Sugerencia para usuarios con corte: ultimo >= 10000 + 1.
+    @GetMapping("/siguienteNoUsuarioCorte")
+    public Integer siguienteNoUsuarioCorte() {
+        return waterUserService.siguienteNoUsuarioCorte();
+    }
+
     @GetMapping("/search")
     public List<AguaUsuarioSearchDTO> searchUsers(@RequestParam String term) {
         return waterUserService.searchUsers(term);

@@ -24,6 +24,18 @@ public class WaterAgreementController {
         return waterAgreementService.findByNoUser(noUser);
     }
 
+    @PutMapping("/{aguaConvenioId}")
+    public ResponseEntity<WaterAgreementRestResponse> actualizar(@PathVariable Integer aguaConvenioId,
+                                                                 @RequestBody WaterAgreementDto request) {
+        return waterAgreementService.actualizar(aguaConvenioId, request);
+    }
+
+    @PutMapping("/{aguaConvenioId}/estatus")
+    public ResponseEntity<WaterAgreementRestResponse> cambiarEstatus(@PathVariable Integer aguaConvenioId,
+                                                                     @RequestBody WaterAgreementDto request) {
+        return waterAgreementService.cambiarEstatus(aguaConvenioId, request.getEstatusConvenioId(), request.getComentarioEstatus(), request.getFechaEstatus());
+    }
+
     @PostMapping("/")
     public ResponseEntity<WaterAgreementRestResponse> create(@RequestBody WaterAgreementDto request) {
         return waterAgreementService.create(request);

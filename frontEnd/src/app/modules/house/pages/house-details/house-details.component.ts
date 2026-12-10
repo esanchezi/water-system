@@ -1,4 +1,5 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, EventEmitter, NgZone, inject, Input, OnChanges, OnInit, Output, SimpleChanges, ViewChild } from '@angular/core';
+import { GoogleMap } from '@angular/google-maps';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormBuilder, FormControl, FormGroup, Validators } from '@angular/forms';
 import { WaterHouseModel, WaterUserModel } from 'src/app/modules/shared/models/WaterUser.model';
@@ -14,6 +15,7 @@ import { NewUserComponent } from '../../../user/components/new-user/new-user.com
 import { AvisoResponsablePagoService } from 'src/app/modules/shared/services/aviso-responsable-pago.service';
 import { AvisoResponsablePagoModel } from 'src/app/modules/shared/models/AvisoResponsablePago.model';
 import { debounceTime, distinctUntilChanged, of, switchMap } from 'rxjs';
+import { CasaFotoModel, CasaFotoService } from 'src/app/modules/shared/services/casa-foto.service';
 import Swal from 'sweetalert2';
 
 interface UserSearchResult {
@@ -27,10 +29,97 @@ interface UserSearchResult {
   templateUrl: './house-details.component.html',
   styleUrls: ['./house-details.component.css']
 })
-export class HouseDetailsComponent implements OnInit {
+export class HouseDetailsComponent implements OnInit, OnChanges {
+
+  // Modo embebido (pestaña Detalle de Casas): la casa llega por @Input en vez de por la URL.
+  @Input() casaInput?: WaterHouseModel;
+  @Output() guardado = new EventEmitter<void>();
+  get embebido(): boolean { return !!this.casaInput; }
+
+  ngOnChanges(ch: SimpleChanges): void {
+    if (ch['casaInput'] && this.casaInput) {
+      this.waterHouse = { ...this.casaInput };
+      this.listPreregistro = [];
+      this.historialResponsablePago = [];
+      this.fotosCasa = [];
+      this.configurarMapa();
+      this.inicializarUsuarios();
+      // El mapa ya existe (pestaña Detalle): se aplica la vista de la nueva casa.
+      if (this.panorama) {
+        if (this.waterHouse.svPano) this.abrirVistaGuardada(); else this.panorama.setVisible(false);
+      }
+    }
+  }
 
   private readonly activatedRoute = inject(ActivatedRoute);
   private readonly router         = inject(Router);
+  private readonly zone           = inject(NgZone);
+  private readonly casaFotoService = inject(CasaFotoService);
+
+  // ---- Fotos físicas de la casa (con historial) ----
+  fotosCasa: CasaFotoModel[] = [];
+  fotoUrls: Record<number, string> = {};
+  nuevaFotoFecha = new Date().toISOString().slice(0, 10);
+  nuevaFotoNota = '';
+  subiendoFoto = false;
+
+  cargarFotosCasa(): void {
+    if (!this.waterHouse?.casaId) return;
+    this.casaFotoService.listar(this.waterHouse.casaId).subscribe({
+      next: (resp: any) => {
+        this.fotosCasa = resp?.data || [];
+        this.fotosCasa.forEach(f => {
+          if (this.fotoUrls[f.fotoId]) return;
+          this.casaFotoService.getArchivoBlob(f.fotoId).subscribe({
+            next: (b: Blob) => this.fotoUrls[f.fotoId] = URL.createObjectURL(b),
+            error: (e: any) => console.error('Error al cargar foto', e)
+          });
+        });
+      },
+      error: (e: any) => console.error('Error al consultar fotos de la casa', e)
+    });
+  }
+
+  subirFotoCasa(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const archivo = input.files?.[0];
+    if (!archivo || !this.waterHouse?.casaId) return;
+    this.subiendoFoto = true;
+    this.casaFotoService.subir(this.waterHouse.casaId, archivo, this.nuevaFotoFecha, this.nuevaFotoNota).subscribe({
+      next: () => {
+        this.subiendoFoto = false;
+        this.nuevaFotoNota = '';
+        input.value = '';
+        this.cargarFotosCasa();
+      },
+      error: (e: any) => {
+        this.subiendoFoto = false;
+        input.value = '';
+        Swal.fire({ icon: 'error', title: 'No se pudo subir la foto', text: e?.error?.metadata?.[0]?.message || '', confirmButtonText: 'Cerrar' });
+      }
+    });
+  }
+
+  cancelarFotoCasa(f: CasaFotoModel): void {
+    Swal.fire({
+      icon: 'question', title: 'Cancelar foto', text: 'La foto sale del historial visible (el archivo se conserva). ¿Continuar?',
+      showCancelButton: true, confirmButtonText: 'Cancelar foto', cancelButtonText: 'Cerrar'
+    }).then(r => {
+      if (!r.isConfirmed) return;
+      this.casaFotoService.cancelar(f.fotoId).subscribe({ next: () => this.cargarFotosCasa(), error: (e: any) => console.error(e) });
+    });
+  }
+
+  verFotoCasa(f: CasaFotoModel): void {
+    const url = this.fotoUrls[f.fotoId];
+    if (!url) return;
+    Swal.fire({ imageUrl: url, imageAlt: 'Foto de la casa', title: f.fechaFoto || '', text: f.nota || '', width: 900, showConfirmButton: false, showCloseButton: true });
+  }
+
+  // Regresa a la lista de Casas, o directo a su pestaña Mapa.
+  volverACasas(alMapa: boolean): void {
+    this.router.navigate(['dashboard/houseList'], alMapa ? { queryParams: { tab: 'mapa' } } : {});
+  }
   private readonly houseService   = inject(HouseService);
   private readonly userService    = inject(UserService);
   private readonly preregistroService = inject(PreregistroUsuarioService);
@@ -75,6 +164,66 @@ export class HouseDetailsComponent implements OnInit {
   zoom = 18;
   ubicacionModificada = false;
 
+  // ---- Vista de calle (Street View) ----
+  enVistaCalle = false;
+  private panorama?: google.maps.StreetViewPanorama;
+
+  onMapInit(map: google.maps.Map): void {
+    this.panorama = map.getStreetView();
+    this.panorama.addListener('visible_changed', () => {
+      // El listener nativo de Google corre fuera de la zona de Angular: sin esto la
+      // franja de botones no aparecia hasta que otra cosa disparaba la deteccion.
+      this.zone.run(() => { this.enVistaCalle = !!this.panorama?.getVisible(); });
+    });
+    // Si la casa ya tiene una vista guardada, el mapa abre directamente en ella.
+    if (this.waterHouse?.svPano) this.abrirVistaGuardada();
+  }
+
+  abrirVistaGuardada(): void {
+    const h = this.waterHouse;
+    if (!this.panorama || !h?.svPano) return;
+    this.panorama.setPano(h.svPano);
+    this.panorama.setPov({ heading: h.svHeading ?? 0, pitch: h.svPitch ?? 0 });
+    this.panorama.setZoom(h.svZoom ?? 1);
+    this.panorama.setVisible(true);
+  }
+
+  // Pone el marcador ~12 m al frente de la camara (hacia donde se ve).
+  marcarCasaEnVista(): void {
+    const pos = this.panorama?.getPosition();
+    if (!pos || !this.panorama) return;
+    const dist = 12;                       // metros
+    const R = 6378137;
+    const br = (this.panorama.getPov().heading || 0) * Math.PI / 180;
+    const lat1 = pos.lat() * Math.PI / 180;
+    const lng1 = pos.lng() * Math.PI / 180;
+    const lat2 = Math.asin(Math.sin(lat1) * Math.cos(dist / R) + Math.cos(lat1) * Math.sin(dist / R) * Math.cos(br));
+    const lng2 = lng1 + Math.atan2(Math.sin(br) * Math.sin(dist / R) * Math.cos(lat1), Math.cos(dist / R) - Math.sin(lat1) * Math.sin(lat2));
+    this.markerPosition = { lat: lat2 * 180 / Math.PI, lng: lng2 * 180 / Math.PI };
+    this.ubicacionModificada = true;
+  }
+
+  guardarVistaCalle(): void {
+    if (!this.waterHouse || !this.panorama) return;
+    const pov = this.panorama.getPov();
+    const sv = {
+      svPano: this.panorama.getPano(),
+      svHeading: pov.heading,
+      svPitch: pov.pitch,
+      svZoom: this.panorama.getZoom()
+    };
+    this.guardarUbicacion(sv);
+  }
+
+  // Ficha del usuario en pestaña nueva, para no perder la casa que se esta viendo.
+  verUsuario(u: any): void {
+    if (!u?.aguaUsuarioId) return;
+    const urlTree = this.router.createUrlTree(['dashboard/detailsUser'], {
+      queryParams: { element: JSON.stringify({ usuarioId: u.aguaUsuarioId }) }
+    });
+    window.open(window.location.pathname + '#' + this.router.serializeUrl(urlTree), '_blank');
+  }
+
   // Agregar usuario existente a esta casa (por N° de usuario, con autocompletado por nombre)
   userSearchCtrl = new FormControl('');
   userSearchResults: UserSearchResult[] = [];
@@ -91,6 +240,7 @@ export class HouseDetailsComponent implements OnInit {
 
   ngOnInit(): void {
     this.activatedRoute.queryParams.subscribe(params => {
+      if (this.casaInput) return;
       if (params?.['element']) {
         this.waterHouse = JSON.parse(params['element']);
       }
@@ -197,13 +347,15 @@ export class HouseDetailsComponent implements OnInit {
     );
   }
 
-  guardarUbicacion(): void {
+  guardarUbicacion(extra: any = {}): void {
     if (!this.waterHouse) return;
     const data = {
+      ...extra,
       casaNo:        this.waterHouse.casaNo,
       nombre:        this.waterHouse.nombre,
       observaciones: this.waterHouse.observaciones,
       lado:          this.waterHouse.lado,
+      tipo:          this.waterHouse.tipo,
       calleId:       this.waterHouse.calleId,
       lat:           this.markerPosition.lat,
       lng:           this.markerPosition.lng
@@ -215,10 +367,24 @@ export class HouseDetailsComponent implements OnInit {
         this.waterHouse.lng = this.markerPosition.lng;
         this.center = this.markerPosition;
         this.ubicacionModificada = false;
-        Swal.fire({ icon: 'success', title: 'Ubicación actualizada', confirmButtonText: 'Aceptar' });
+        Object.assign(this.waterHouse, extra);
+        Swal.fire({ icon: 'success', title: extra.svPano ? 'Vista guardada' : 'Ubicación actualizada', confirmButtonText: 'Aceptar' });
       },
       error: () => Swal.fire({ icon: 'error', title: 'Error', text: 'Ocurrió un problema al guardar la ubicación.', confirmButtonText: 'Cerrar' })
     });
+  }
+
+  @ViewChild(GoogleMap) private mapa?: GoogleMap;
+
+  // El mapa se arma con el panel cerrado o en otra pestaña (tamaño 0), asi que al
+  // mostrarlo hay que avisarle el nuevo tamaño y volver a centrarlo en la casa.
+  recentrarMapa(): void {
+    setTimeout(() => {
+      const m = this.mapa?.googleMap;
+      if (!m) return;
+      google.maps.event.trigger(m, 'resize');
+      m.setCenter(this.markerPosition);
+    }, 150);
   }
 
   private configurarMapa(): void {
@@ -226,6 +392,7 @@ export class HouseDetailsComponent implements OnInit {
     const lng = this.waterHouse?.lng ?? this.DEFAULT_COORDS.lng;
     this.center = { lat, lng };
     this.markerPosition = { lat, lng };
+    this.recentrarMapa();
   }
 
   private inicializarUsuarios(): void {
@@ -374,6 +541,7 @@ export class HouseDetailsComponent implements OnInit {
           text: 'La información se actualizó.',
           confirmButtonText: 'Aceptar'
         });
+        this.guardado.emit();
       },
       error: (e: any) => console.error('Error al actualizar casa', e)
     });

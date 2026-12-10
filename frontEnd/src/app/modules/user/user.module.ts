@@ -9,6 +9,7 @@ import { RenunciaTemporalReconexionDialogComponent } from './components/renuncia
 import { MaterialModule } from '../core/material.module';
 import { SharedModule } from '../shared/shared.module';
 import { ConvenioModule } from '../convenio/convenio.module';
+import { AvisoGeneralModule } from '../aviso-general/aviso-general.module';
 import { GoogleMapsModule } from '@angular/google-maps';
 
 @NgModule({
@@ -26,6 +27,7 @@ import { GoogleMapsModule } from '@angular/google-maps';
     FormsModule,
     ReactiveFormsModule,
     ConvenioModule,
+    AvisoGeneralModule,
     GoogleMapsModule,
   ]
 })

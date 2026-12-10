@@ -63,6 +63,20 @@ public class WaterUserService implements IWaterUserService {
     }
     @Override
     @Transactional(readOnly = true)
+    public Integer siguienteNoUsuario() {
+        Integer max = waterUserRepository.findMaxNoUsuarioRegular();
+        return (max != null ? max : 0) + 1;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Integer siguienteNoUsuarioCorte() {
+        Integer max = waterUserRepository.findMaxNoUsuarioCorte();
+        return (max != null && max >= 10000 ? max : 10000) + 1;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public ResponseEntity<WaterUserBasicRestResponse> getListUsers() {
         return handleFindAllBasic(waterUserRepository.getListUsers());
     }
@@ -112,7 +126,9 @@ public class WaterUserService implements IWaterUserService {
     public WaterUserDto create(WaterUserDto request) {
         FeeEntity fee = getFeeOrThrow(request.getCuotaId());
         CatalogOptionsEntity frecuencia = getCatalogOptionOrThrow(request.getFrecuenciaPagoId());
-        CatalogOptionsEntity estatusPago = getCatalogOptionOrThrow(request.getEstatusPagoId());
+        // El estatus de pago es opcional (el formulario de alta lo manda vacio).
+        CatalogOptionsEntity estatusPago = request.getEstatusPagoId() != null
+                ? getCatalogOptionOrThrow(request.getEstatusPagoId()) : null;
 
         WaterUserEntity waterUserToPersist = buildWaterUserEntity(request, fee, frecuencia,estatusPago);
         WaterUserEntity waterUserPersist = waterUserRepository.save(waterUserToPersist);
@@ -379,6 +395,8 @@ public class WaterUserService implements IWaterUserService {
                 .fee(fee)
                 .frecuenciaPago(frecuencia)
                 .estatusPago(estatusPago)
+                .estatusComite(request.getEstatusComiteId() != null
+                        ? catalogOptionsRepository.findById(request.getEstatusComiteId()).orElse(null) : null)
                 .noUsuario(request.getNoUsuario())
                 .habitaDomicilio(request.getHabitaDomicilio())
                 .tieneToma(request.getTieneToma())

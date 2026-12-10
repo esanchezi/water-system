@@ -27,4 +27,8 @@ public class WaterEgresoGastoDto implements Serializable {
     private String personaNombre;
     private Integer tipoComprobanteId;
     private String tipoComprobanteNombre;
+    // Usuarios a los que se liga el gasto (ej. cortes pagados). null al guardar = no tocar.
+    private java.util.List<WaterEgresoUsuarioDto> usuarios;
+    // Proyecto del gasto. null al guardar = no tocar; 0 = quitar.
+    private Integer proyectoId;
 }

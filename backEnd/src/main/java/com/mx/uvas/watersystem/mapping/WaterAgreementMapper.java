@@ -28,6 +28,8 @@ public class WaterAgreementMapper {
 
         if (entity.getWaterUser() != null) {
             response.setNoUsuario(entity.getWaterUser().getNoUsuario());
+            response.setCasaNoTexto(com.mx.uvas.watersystem.utils.CasaCalleHelper.casaTexto(entity.getWaterUser()));
+            response.setCalleNombre(com.mx.uvas.watersystem.utils.CasaCalleHelper.calle(entity.getWaterUser()));
             if (entity.getWaterUser().getPerson() != null) {
                 var p = entity.getWaterUser().getPerson();
                 response.setNombreUsuario(String.join(" ",

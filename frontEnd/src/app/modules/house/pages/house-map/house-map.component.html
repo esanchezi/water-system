@@ -1,0 +1,142 @@
+<div style="padding:16px">
+  <h2>Mapa de casas</h2>
+  <mat-accordion>
+    <mat-expansion-panel [expanded]="false">
+      <mat-expansion-panel-header>
+        <mat-panel-title>Filtros y leyenda</mat-panel-title>
+        <mat-panel-description>
+          {{ visibles.length }} de {{ casas.length }} casas
+          <span *ngIf="seleccion"> &middot; {{ seleccion.nombre }}</span>
+        </mat-panel-description>
+      </mat-expansion-panel-header>
+  <div style="display:flex;gap:16px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+    <mat-button-toggle-group [(ngModel)]="filtro">
+      <mat-button-toggle value="TODAS">Todas ({{ casas.length }})</mat-button-toggle>
+      <mat-button-toggle value="DEBEN">Deben ({{ totalDeben }})</mat-button-toggle>
+      <mat-button-toggle value="CORRIENTE">Al corriente ({{ totalCorriente }})</mat-button-toggle>
+      <mat-button-toggle value="SIN_USUARIO">Sin usuario ({{ totalSinUsuario }})</mat-button-toggle>
+      <mat-button-toggle value="CORTES">Cortes ({{ totalCortes }})</mat-button-toggle>
+      <mat-button-toggle value="SIN_TOMA">Sin toma ({{ totalSinToma }})</mat-button-toggle>
+      <mat-button-toggle value="TERRENOS">Terrenos ({{ totalTerrenos }})</mat-button-toggle>
+      <mat-button-toggle value="PENDIENTES">Con pendientes de registro ({{ totalPendientes }})</mat-button-toggle>
+    </mat-button-toggle-group>
+    <span><span style="color:#d32f2f">&#9632;</span> Con adeudo de luz &nbsp; <span style="color:#2e7d32">&#9632;</span> Al corriente &nbsp; <span style="color:#757575">&#9632;</span> Sin usuario registrado &nbsp; <span style="color:#111111">&#9632;</span> Corte &nbsp; <span style="color:#8d6e3f">&#9632;</span> Casa sin toma &nbsp; <span style="color:#c9a66b">&#9632;</span> Terreno sin toma (con toma: mismo lote en rojo/verde/negro) &nbsp; <span style="color:#ff9800">&#9679;!</span> Pendiente de registro</span>
+  </div>
+  <div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:0">
+    <mat-form-field appearance="fill" style="width:170px">
+      <mat-label>Sección</mat-label>
+      <mat-select [value]="seccionSel" (selectionChange)="cambiaSeccion($event.value)">
+        <mat-option [value]="null">Todas</mat-option>
+        <mat-option *ngFor="let s of secciones" [value]="s.catalogoOpcionesId">{{ s.nombre }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="fill" style="width:200px">
+      <mat-label>Calle</mat-label>
+      <mat-select [value]="calleSel" (selectionChange)="cambiaCalle($event.value)">
+        <mat-option [value]="null">Todas</mat-option>
+        <mat-option *ngFor="let c of callesDeSeccion" [value]="c.catalogoOpcionesId">{{ c.nombre }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="fill" style="width:150px">
+      <mat-label>Lado</mat-label>
+      <mat-select [value]="ladoSel" (selectionChange)="cambiaLado($event.value)">
+        <mat-option [value]="null">Todos</mat-option>
+        <mat-option *ngFor="let l of lados" [value]="l.value">{{ l.label }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <button mat-stroked-button color="primary" style="margin-top:8px" (click)="limpiarUbicacion()"
+            [disabled]="seccionSel == null && calleSel == null && !ladoSel"><mat-icon>filter_alt_off</mat-icon> Limpiar</button>
+  </div>
+  <div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:8px">
+    <mat-form-field appearance="outline" style="width:340px">
+      <mat-label>Buscar persona o grupo</mat-label>
+      <input matInput [ngModel]="busqueda" (ngModelChange)="onBusqueda($event)" [matAutocomplete]="auto" placeholder="Nombre o grupo (min. 2 letras)">
+      <button mat-icon-button matSuffix *ngIf="seleccion || busqueda" (click)="limpiarSeleccion()" title="Quitar filtro"><mat-icon>close</mat-icon></button>
+      <mat-autocomplete #auto="matAutocomplete" (optionSelected)="elegir($event.option.value)" [displayWith]="mostrar">
+        <mat-option *ngFor="let o of opciones" [value]="o">
+          <mat-icon style="margin-right:6px">{{ o.tipo === 'GRUPO' ? 'groups' : 'person' }}</mat-icon>
+          {{ o.nombre }} <span style="opacity:.6">({{ o.tomas }} {{ o.tomas === 1 ? 'toma' : 'tomas' }})</span>
+        </mat-option>
+      </mat-autocomplete>
+    </mat-form-field>
+    <div *ngIf="seleccion" style="flex:1;min-width:300px;background:#eef6ff;border-radius:8px;padding:8px 14px">
+      <strong>{{ seleccion.tipo === 'GRUPO' ? 'Grupo' : 'Persona' }}: {{ seleccion.nombre }}</strong>
+      &mdash; paga <strong>{{ tomasSeleccion.length }}</strong> {{ tomasSeleccion.length === 1 ? 'toma' : 'tomas' }}
+      <span *ngIf="adeudoSeleccion > 0" style="color:#d32f2f"> &middot; adeudo total ${{ adeudoSeleccion | number:'1.2-2' }}</span>
+      <div *ngFor="let x of tomasSeleccion" style="font-size:.9em">
+        <strong>{{ x.noUsuario }}</strong> {{ seleccion.tipo === 'GRUPO' ? '- ' + x.nombre : '' }} &middot; {{ x.casa }}
+        <span *ngIf="x.adeudo > 0" style="color:#d32f2f"> (${{ x.adeudo | number:'1.2-2' }})</span>
+        <a href="javascript:void(0)" (click)="verUsuario(x.aguaUsuarioId)"> Detalle</a>
+      </div>
+    </div>
+  </div>
+    </mat-expansion-panel>
+  </mat-accordion>
+  <div style="margin:6px 0">
+    <span class="hint" *ngIf="cargando">Cargando...</span>
+    <span class="hint" *ngIf="!cargando && errorMapa" style="color:#d32f2f">{{ errorMapa }}</span>
+    <span class="hint" *ngIf="!cargando && !errorMapa && !casas.length" style="color:#d32f2f">No hay casas con coordenadas y usuarios activos.</span>
+  </div>
+  <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
+    <mat-checkbox [(ngModel)]="verPuntos">Puntos de referencia ({{ puntos.length }})</mat-checkbox>
+    <button mat-stroked-button color="primary" [disabled]="!verPuntos" (click)="editandoPuntos = !editandoPuntos">
+      <mat-icon>{{ editandoPuntos ? 'check' : 'add_location_alt' }}</mat-icon>
+      {{ editandoPuntos ? 'Listo' : 'Agregar / editar puntos' }}
+    </button>
+    <button mat-flat-button color="primary" *ngIf="!colocandoCasa" (click)="iniciarAltaCasa()"><mat-icon>add_home</mat-icon> Nueva casa aquí</button>
+    <ng-container *ngIf="colocandoCasa">
+      <span style="background:#fff8e1;padding:4px 10px;border-radius:8px">Arrastra el marcador azul a donde va la casa (o da clic en el mapa) y pulsa Continuar.</span>
+      <button mat-flat-button color="primary" (click)="continuarAltaCasa()"><mat-icon>check</mat-icon> Continuar</button>
+      <button mat-button (click)="cancelarAltaCasa()">Cancelar</button>
+    </ng-container>
+    <span class="hint" *ngIf="editandoPuntos">Da clic en el mapa para agregar un punto; clic en uno para editarlo o eliminarlo; arrástralo para moverlo.</span>
+    <span *ngFor="let t of tiposPunto" style="font-size:.85em"><span [style.color]="t.color">&#9632;</span> {{ t.label }}</span>
+  </div>
+  <ng-template #cuerpoCasa>
+    <div *ngIf="seleccionada" style="min-width:200px">
+        <div *ngIf="seleccionada.fotoActualId" style="margin-bottom:6px">
+          <img *ngIf="fotoUrls[seleccionada.fotoActualId]" [src]="fotoUrls[seleccionada.fotoActualId]" alt="Foto de la casa"
+               style="width:220px;height:140px;object-fit:cover;border-radius:6px;display:block">
+          <small style="opacity:.7">Foto del {{ seleccionada.fotoActualFecha | date:'dd/MM/yyyy' }}</small>
+        </div>
+        <strong>{{ seleccionada.calle }} #{{ seleccionada.casaTexto }}</strong>
+        <div *ngIf="seleccionada.nombre">{{ seleccionada.nombre }}</div>
+        <div *ngIf="!seleccionada.usuarios.length" style="color:#757575">{{ seleccionada.estado === 'TERRENO' ? 'Terreno sin toma' : 'Sin usuario registrado' }}</div>
+        <div *ngFor="let u of seleccionada.usuarios" style="margin-top:4px">
+          <strong>{{ u.noUsuario }}</strong> - {{ u.nombre }}
+          <span *ngIf="u.tieneToma === false" style="background:#0277bd;color:#fff;border-radius:4px;padding:0 5px;font-size:.8em">SIN TOMA</span>
+          <span *ngIf="u.corte" style="background:#212121;color:#fff;border-radius:4px;padding:0 5px;font-size:.8em">CORTE</span>
+          <span *ngIf="u.baja" style="background:#9e9e9e;color:#fff;border-radius:4px;padding:0 5px;font-size:.8em">BAJA</span>
+          <span *ngIf="u.adeudoTotal > 0 && !u.baja" style="color:#d32f2f"> (${{ u.adeudoTotal | number:'1.2-2' }})</span>
+          <a *ngIf="fijada" href="javascript:void(0)" (click)="verUsuario(u.aguaUsuarioId)"> Detalle</a>
+        </div>
+        <div *ngIf="fijada" style="margin-top:6px"><a href="javascript:void(0)" (click)="abrirCasa(seleccionada.casaId)">Abrir detalle de la casa</a></div>
+        <div *ngIf="seleccionada.pendientesRegistro?.length" style="margin-top:6px;color:#e65100">
+          <strong>Pendientes de registro:</strong>
+          <div *ngFor="let p of seleccionada.pendientesRegistro">{{ p.nombre }} <span style="opacity:.7">({{ p.tipo === 'PREREGISTRO' ? 'reportado' : 'propuesto' }})</span></div>
+        </div>
+      </div>
+  </ng-template>
+  <div style="position:relative">
+  <google-map [height]="'82vh'" [width]="'100%'" [center]="center" [zoom]="zoom" [options]="mapOptions" (mapInitialized)="onMapInit($event)" (mapClick)="colocandoCasa ? moverNuevaCasa($event) : clicMapa($event)">
+    <map-marker *ngIf="colocandoCasa" [position]="nuevaCasaPos" [options]="{ draggable: true, zIndex: 9999, icon: 'https://maps.google.com/mapfiles/ms/icons/blue-dot.png' }" title="Nueva casa" (mapDragend)="moverNuevaCasa($event)"></map-marker>
+    <ng-container *ngIf="verPuntos">
+      <map-marker *ngFor="let p of puntos" [position]="{ lat: p.lat, lng: p.lng }" [icon]="iconoPunto(p.tipo)"
+                  [label]="etiquetaPunto(p)" [title]="p.nombre || p.tipo"
+                  [options]="{ draggable: editandoPuntos, zIndex: 0 }"
+                  (mapClick)="clicPunto(p)" (mapDragend)="moverPunto(p, $event)"></map-marker>
+    </ng-container>
+    <map-marker #m="mapMarker" *ngFor="let c of visibles"
+                [position]="{ lat: c.lat, lng: c.lng }" [icon]="icono(c)"
+                                (mapClick)="abrir(m, c)" (mapMouseover)="hover(m, c)" (mapMouseout)="salir()"></map-marker>
+    <map-info-window (closeclick)="cerrado()">
+      <ng-container *ngTemplateOutlet="cuerpoCasa"></ng-container>
+    </map-info-window>
+  </google-map>
+    <!-- En vista de calle el globo de Google no se muestra: esta tarjeta lo reemplaza -->
+    <div *ngIf="enVistaCalle && seleccionada" style="position:absolute;top:70px;left:12px;z-index:10;max-width:300px;max-height:70%;overflow:auto;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.35);padding:10px 12px">
+      <button mat-icon-button style="position:absolute;top:0;right:0" (click)="cerrarTarjeta()" title="Cerrar"><mat-icon>close</mat-icon></button>
+      <ng-container *ngTemplateOutlet="cuerpoCasa"></ng-container>
+    </div>
+  </div>
+</div>

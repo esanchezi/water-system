@@ -110,6 +110,16 @@ public class WaterHouseService extends BaseService<WaterHouseEntity, WaterHouseD
             }
             existing.setObservaciones(dto.getObservaciones());
             existing.setLado(dto.getLado());
+            // No se pisa si el cliente no lo manda (p. ej. guardar solo la ubicación).
+            if (dto.getTipo() != null) existing.setTipo(dto.getTipo());
+            if (dto.getSinToma() != null) existing.setSinToma(dto.getSinToma());
+            // Vista de calle: solo se pisa si el cliente la manda.
+            if (dto.getSvPano() != null) {
+                existing.setSvPano(dto.getSvPano());
+                existing.setSvHeading(dto.getSvHeading());
+                existing.setSvPitch(dto.getSvPitch());
+                existing.setSvZoom(dto.getSvZoom());
+            }
 
             CatalogOptionsEntity calle = dto.getCalleId() != null
                     ? catalogOptionsRepository.findById(dto.getCalleId()).orElse(null)

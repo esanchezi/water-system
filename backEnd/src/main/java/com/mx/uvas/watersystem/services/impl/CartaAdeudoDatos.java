@@ -71,6 +71,20 @@ public record CartaAdeudoDatos(
         // el que no se dejó calcular solo (ej. cuenta juntada con la de un
         // familiar). Se imprime como nota del Comité en la carta. Null en
         // cualquier otro caso.
-        String observacionManual
+        String observacionManual,
+        // Cuando la carta se genera por incumplimiento de un convenio: texto
+        // que se imprime en la carta (Primero o Segundo). Null si no aplica.
+        String notaConvenioIncumplido
 ) {
+    // Constructor sin la nota del convenio (todas las llamadas anteriores).
+    public CartaAdeudoDatos(Integer folioNotificacion, String tipoAviso, String nombreUsuarioTitular, String noCasa,
+                            String domicilioToma, Double adeudoTotal, Integer noFolioUltimoPago, String fechaUltimoPagoTexto,
+                            String desglosePorAnio, LocalDate fechaPresentacion, boolean esNoRegistrado, Double multaAcumulada,
+                            String multaAcumuladaDesglose, String notaEntregaPrimerAviso, Double mantenimientoPendiente,
+                            String mantenimientoPorAnioTexto, String observacionManual) {
+        this(folioNotificacion, tipoAviso, nombreUsuarioTitular, noCasa, domicilioToma, adeudoTotal, noFolioUltimoPago,
+                fechaUltimoPagoTexto, desglosePorAnio, fechaPresentacion, esNoRegistrado, multaAcumulada,
+                multaAcumuladaDesglose, notaEntregaPrimerAviso, mantenimientoPendiente, mantenimientoPorAnioTexto,
+                observacionManual, null);
+    }
 }

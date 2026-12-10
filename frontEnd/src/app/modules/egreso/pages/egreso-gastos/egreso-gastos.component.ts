@@ -1,7 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar, MatSnackBarRef, SimpleSnackBar } from '@angular/material/snack-bar';
-import { WaterEgresoGastoModel } from 'src/app/modules/shared/models/WaterEgresoGasto.model';
+import { MOTIVOS_EGRESO_USUARIO, WaterEgresoGastoModel } from 'src/app/modules/shared/models/WaterEgresoGasto.model';
 import { WaterEgresoModel } from 'src/app/modules/shared/models/WaterEgreso.model';
 import { WaterEgresoService } from 'src/app/modules/shared/services/water-egreso.service';
 import { NewGastoComponent } from '../../components/new-gasto/new-gasto.component';
@@ -54,6 +54,21 @@ export class EgresoGastosComponent implements OnInit {
     this.getVales();
   }
 
+  motivoLabel(m?: string): string {
+    return MOTIVOS_EGRESO_USUARIO.find(x => x.value === m)?.label || (m || '');
+  }
+
+  // Filtro por N° de usuario ligado a los gastos (solo muestra esos gastos).
+  filtroUsuarioNo = '';
+
+  aplicarFiltroUsuario(): void {
+    const q = this.filtroUsuarioNo.trim();
+    const lista = q
+      ? this.pendientes.filter(g => (g.usuarios || []).some(u => String(u.noUsuario) === q))
+      : this.pendientes;
+    this.grupos = this.agrupar(lista);
+  }
+
   getPendientes(): void {
     this.egresoService.getPendientes().subscribe({
       next: (resp: any) => this.processResponse(resp),
@@ -78,7 +93,7 @@ export class EgresoGastosComponent implements OnInit {
     if (resp.metadata?.[0]?.code !== '00') return;
     this.pendientes = resp.data || [];
     this.seleccionados.clear();
-    this.grupos = this.agrupar(this.pendientes);
+    this.aplicarFiltroUsuario();
   }
 
   // --- Vales ya emitidos, para incluir junto con los gastos sueltos --------

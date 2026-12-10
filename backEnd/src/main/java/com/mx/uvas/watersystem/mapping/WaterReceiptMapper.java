@@ -19,6 +19,8 @@ public class WaterReceiptMapper {
         var user = new WaterUserDto();
         if(entity.getWaterUser() != null){
             BeanUtils.copyProperties(entity.getWaterUser(),user);
+            user.setCasaNoTexto(com.mx.uvas.watersystem.utils.CasaCalleHelper.casaTexto(entity.getWaterUser()));
+            user.setCalleNombre(com.mx.uvas.watersystem.utils.CasaCalleHelper.calle(entity.getWaterUser()));
             response.setWaterUser(user);
             if (entity.getWaterUser().getPerson() != null){
                 var person = new PersonDto();

@@ -23,6 +23,15 @@ public interface IWaterEgresoService {
     ResponseEntity<WaterEgresoRestResponse> marcar(Integer id, WaterEgresoMarcarDto request);
 
     // Captura de un gasto suelto (todavía sin vale).
+    // Edita un vale ya emitido (cabecera).
+    ResponseEntity<WaterEgresoRestResponse> actualizarVale(Integer id, WaterEgresoDto request);
+
+    // Quita (desactiva) un gasto, pendiente o dentro de un vale.
+    ResponseEntity<WaterEgresoGastoRestResponse> desactivarGasto(Integer id);
+
+    // Agrega un gasto directamente a un vale ya emitido (nivel 1).
+    ResponseEntity<WaterEgresoGastoRestResponse> crearGastoEnVale(Integer valeId, WaterEgresoGastoDto request);
+
     ResponseEntity<WaterEgresoGastoRestResponse> crearGasto(WaterEgresoGastoDto request);
 
     // Corrige un gasto que sigue pendiente (no se ha incluido en ningún vale).

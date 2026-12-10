@@ -1,10 +1,12 @@
 import { Component, Inject, OnInit, Optional, inject } from '@angular/core';
-import { FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { FormBuilder, FormControl, FormGroup, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { CatalogOptionModel } from 'src/app/modules/shared/models/Catalog.model';
 import { PersonModel } from 'src/app/modules/shared/models/Person.model';
-import { WaterEgresoGastoModel } from 'src/app/modules/shared/models/WaterEgresoGasto.model';
+import { EgresoUsuarioModel, MOTIVOS_EGRESO_USUARIO, WaterEgresoGastoModel } from 'src/app/modules/shared/models/WaterEgresoGasto.model';
+import { ProyectoModel, ProyectoService } from 'src/app/modules/shared/services/proyecto.service';
+import { UserService } from 'src/app/modules/shared/services/user.service';
 import { CatalogService } from 'src/app/modules/shared/services/catalog.service';
 import { PersonService } from 'src/app/modules/shared/services/person.service';
 import { WaterEgresoService } from 'src/app/modules/shared/services/water-egreso.service';
@@ -12,6 +14,9 @@ import { ProveedorFormComponent } from '../proveedor-form/proveedor-form.compone
 
 export interface NewGastoDialogData {
   gasto?: WaterEgresoGastoModel;
+  // Si viene, el gasto se agrega directo a ese vale ya emitido.
+  valeId?: number;
+  valeEtiqueta?: string;
 }
 
 // Formulario ligero para capturar (o editar) un gasto suelto durante el mes
@@ -34,6 +39,42 @@ export class NewGastoComponent implements OnInit {
   private readonly catalogService = inject(CatalogService);
   private readonly personService = inject(PersonService);
   private readonly dialog = inject(MatDialog);
+  private readonly userService = inject(UserService);
+  private readonly proyectoService = inject(ProyectoService);
+  proyectos: ProyectoModel[] = [];
+
+  // ---- Usuarios ligados al gasto (ej. cortes pagados a Brandy) ----
+  readonly motivos = MOTIVOS_EGRESO_USUARIO;
+  usuariosLigados: EgresoUsuarioModel[] = [];
+  motivoUsuarios = 'CORTE';
+  usuarioBusqueda = new FormControl('');
+  usuarioResultados: any[] = [];
+
+  agregarUsuario(u: any): void {
+    if (!u?.aguaUsuarioId || this.usuariosLigados.some(x => x.aguaUsuarioId === u.aguaUsuarioId)) {
+      this.usuarioBusqueda.setValue('', { emitEvent: false });
+      return;
+    }
+    this.usuariosLigados.push({ aguaUsuarioId: u.aguaUsuarioId, noUsuario: u.noUsuario, nombre: u.nombreCompleto, motivo: this.motivoUsuarios });
+    this.usuarioBusqueda.setValue('', { emitEvent: false });
+    this.usuarioResultados = [];
+  }
+
+  quitarUsuario(u: EgresoUsuarioModel): void {
+    this.usuariosLigados = this.usuariosLigados.filter(x => x.aguaUsuarioId !== u.aguaUsuarioId);
+  }
+
+  cambiarMotivoTodos(m: string): void {
+    this.motivoUsuarios = m;
+    this.usuariosLigados.forEach(u => u.motivo = m);
+  }
+
+  get montoPorUsuario(): number | null {
+    const m = Number(this.gastoForm?.value?.monto);
+    return this.usuariosLigados.length && m ? Math.round(m / this.usuariosLigados.length * 100) / 100 : null;
+  }
+
+  displayVacio = (): string => '';
 
   public gastoForm!: FormGroup;
   conceptos: CatalogOptionModel[] = [];
@@ -69,7 +110,20 @@ export class NewGastoComponent implements OnInit {
       proveedor:          [gasto?.proveedor || ''],
       personaInput:       [''],
       descripcion:        [gasto?.descripcion || ''],
-      tipoComprobanteId:  [gasto?.tipoComprobanteId || '']
+      tipoComprobanteId:  [gasto?.tipoComprobanteId || ''],
+      proyectoId:         [gasto?.proyectoId || '']
+    });
+    this.proyectoService.listar().subscribe({ next: (r: any) => this.proyectos = r?.data || [], error: (e: any) => console.error(e) });
+
+    this.usuariosLigados = (gasto?.usuarios || []).map(u => ({ ...u }));
+    if (this.usuariosLigados.length) this.motivoUsuarios = this.usuariosLigados[0].motivo || 'CORTE';
+    this.usuarioBusqueda.valueChanges.pipe(debounceTime(300), distinctUntilChanged()).subscribe(t => {
+      const term = typeof t === 'string' ? t.trim() : '';
+      if (term.length < 1) { this.usuarioResultados = []; return; }
+      this.userService.searchUsersByNumber(term).subscribe({
+        next: (r: any) => this.usuarioResultados = Array.isArray(r) ? r : (r?.data || []),
+        error: () => this.usuarioResultados = []
+      });
     });
 
     this.catalogService.getOptionsByClave('CONCEPTOS_EGRESO').subscribe({
@@ -167,7 +221,11 @@ export class NewGastoComponent implements OnInit {
       proveedor:          form.proveedor || null,
       personaId:          this.personaSeleccionada?.personaId || null,
       descripcion:        form.descripcion || null,
-      tipoComprobanteId:  form.tipoComprobanteId || null
+      tipoComprobanteId:  form.tipoComprobanteId || null,
+      // null = no tocar (alta sin proyecto); 0 = quitar el proyecto al editar.
+      proyectoId:         form.proyectoId || (this.esEdicion ? 0 : null),
+      // La lista completa reemplaza a la anterior (vacia = sin usuarios ligados).
+      usuarios:           this.usuariosLigados.map(u => ({ aguaUsuarioId: u.aguaUsuarioId, motivo: u.motivo || this.motivoUsuarios, monto: u.monto ?? null, nota: u.nota || null }))
     };
 
     this.errorGuardando = false;
@@ -184,12 +242,16 @@ export class NewGastoComponent implements OnInit {
     // Captura nueva: no se cierra el diálogo. Solo se limpia el monto (y la
     // descripción, que suele ser distinta por cada recibo) para seguir
     // capturando rápido; fecha, categoría y proveedor se quedan igual.
-    this.egresoService.crearGasto(data).subscribe({
+    const peticion = this.data?.valeId
+      ? this.egresoService.crearGastoEnVale(this.data.valeId, data)
+      : this.egresoService.crearGasto(data);
+    peticion.subscribe({
       next: () => {
         this.guardados++;
         this.ultimoGuardadoMonto = form.monto;
         this.gastoForm.get('monto')?.reset('');
         this.gastoForm.get('descripcion')?.reset('');
+        this.usuariosLigados = [];
       },
       error: () => this.errorGuardando = true
     });

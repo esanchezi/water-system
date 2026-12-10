@@ -37,6 +37,11 @@ public interface IWaterReceiptRepository extends JpaRepository <WaterReceiptEnti
             "ORDER BY wr.fecha DESC, wr.noFolio DESC")
     List<WaterReceiptEntity> findByRangoFechas(java.time.LocalDate desde, java.time.LocalDate hasta);
 
+    // Recibos ligados directamente a un convenio (el recibo que lo originó o se le agregó).
+    @Query("SELECT wr FROM WaterReceiptEntity wr WHERE wr.estatus = 1 AND wr.aguaConvenioId = :convenioId " +
+           "ORDER BY wr.fecha ASC, wr.noFolio ASC")
+    List<WaterReceiptEntity> findLigadosAConvenio(@org.springframework.data.repository.query.Param("convenioId") Integer convenioId);
+
     // Recibos de un usuario capturados después de una fecha (seguimiento de convenios).
     @Query("SELECT wr FROM WaterReceiptEntity wr WHERE wr.estatus = 1 AND wr.waterUser.aguaUsuarioId = :aguaUsuarioId " +
            "AND wr.fecha > :desde ORDER BY wr.fecha ASC, wr.noFolio ASC")

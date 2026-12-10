@@ -68,6 +68,8 @@ export interface AvisoAdeudoModel {
   fechaPresentacion?: string;
   // Si la fecha se reprogramó: la que traía impresa la carta original.
   fechaPresentacionOriginal?: string;
+  // Fecha negociada con el usuario para presentarse (distinta de la que pide el Comité).
+  fechaPresentacionAcordada?: string;
   dateCambioFechaPresentacion?: string;
   comentarioCambioFechaPresentacion?: string;
   dateAdd: string;
@@ -112,6 +114,8 @@ export interface AvisoAdeudoModel {
   folioAvisoOrigen?: number;
   // true = solo se conoce el mes de presentación; el día se captura al entregar.
   diaPresentacionPendiente?: boolean;
+  // Convenio que el usuario incumplió y originó esta carta.
+  convenioIncumplidoId?: number;
   // GENERADA | ENTREGADA | PAGADA | CONDONADA | CONVENIO | ATENDIDA | SUPERADA | CANCELADA
   estadoCarta?: string;
   cicloFolio?: number;
@@ -144,6 +148,8 @@ export interface AvisoAdeudoEntregaModel {
   fechaEntrega?: string;
   // Día real de presentación en el Comité (la carta solo trae el mes).
   fechaPresentacion?: string;
+  // Fecha negociada con el usuario (opcional; obligatoria con COMPROMISO).
+  fechaPresentacionAcordada?: string;
 }
 
 // Las 4 opciones "marcar lo que corresponda" de la carta física, en el
@@ -163,6 +169,7 @@ export const TIPOS_ENTREGA: { valor: string; etiqueta: string }[] = [
 export const TIPOS_ENTREGA_ADEUDO: { valor: string; etiqueta: string }[] = [
   ...TIPOS_ENTREGA,
   { valor: 'ABONO', etiqueta: 'El usuario dio un abono en el momento y no se dejó el aviso' },
+  { valor: 'COMPROMISO', etiqueta: 'El usuario no recibió el aviso, pero se comprometió a presentarse en una fecha' },
 ];
 
 // Datos que se capturan al marcar un aviso como atendido -- cómo se

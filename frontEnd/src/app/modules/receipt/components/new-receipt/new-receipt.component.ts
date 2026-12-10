@@ -14,6 +14,7 @@ import { AgreementService } from 'src/app/modules/shared/services/agreement.serv
 import { WaterAgreementModel } from 'src/app/modules/shared/models/WaterAgreement.model';
 import { UserChargeService } from 'src/app/modules/shared/services/user-charge.service';
 import { WaterUserChargeModel } from 'src/app/modules/shared/models/WaterUserCharge.model';
+import { AvisoGeneralEnteradoModel, AvisoGeneralService } from 'src/app/modules/shared/services/aviso-general.service';
 import Swal from 'sweetalert2';
 
 // Cuando se abre para EDITAR (data.receipt trae el recibo completo, tal cual
@@ -61,6 +62,45 @@ export class NewReceiptComponent implements OnInit {
   // vincularAvisosSeleccionados()), sin tener que ir después a la ficha del
   // usuario a marcarlas "atendida" con el folio a mano.
   avisosPendientes: AvisoAdeudoModel[] = [];
+  // Avisos generales (periodicidad de pago, reglas...) que el usuario aún no firma/recibe.
+  private readonly avisoGeneralService = inject(AvisoGeneralService);
+  avisosGenerales: AvisoGeneralEnteradoModel[] = [];
+  avisosGeneralesSel = new Set<number>();
+
+  toggleAvisoGeneral(id: number): void {
+    if (this.avisosGeneralesSel.has(id)) this.avisosGeneralesSel.delete(id); else this.avisosGeneralesSel.add(id);
+  }
+
+  private cargarAvisosGenerales(aguaUsuarioId?: number): void {
+    this.avisosGenerales = [];
+    this.avisosGeneralesSel = new Set();
+    if (!aguaUsuarioId) return;
+    this.avisoGeneralService.porUsuario(aguaUsuarioId).subscribe({
+      next: (resp: any) => {
+        this.avisosGenerales = resp.metadata?.code === '00' ? (resp.data || []).filter((a: any) => !a.enterado) : [];
+      },
+      error: () => { this.avisosGenerales = []; }
+    });
+  }
+
+  private snapshotGenerales(): { usuarioId?: number; folio?: number; ids: number[]; fecha: string } {
+    return {
+      usuarioId: this.usuarioSeleccionado?.aguaUsuarioId,
+      folio: Number(this.receiptForm.get('noFolio')?.value) || undefined,
+      ids: [...this.avisosGeneralesSel],
+      fecha: String(this.receiptForm.get('fecha')?.value || '').slice(0, 10) || new Date().toISOString().slice(0, 10)
+    };
+  }
+
+  private registrarGenerales(g: { usuarioId?: number; folio?: number; ids: number[]; fecha: string }): void {
+    if (!g.usuarioId || g.ids.length === 0) return;
+    g.ids.forEach(avisoId => {
+      this.avisoGeneralService.registrarEnterado(avisoId, {
+        aguaUsuarioId: g.usuarioId, fechaEnterado: g.fecha, medio: 'RECIBO', folioRecibo: g.folio,
+        comentario: 'Entregado con el recibo ' + (g.folio ?? '')
+      }).subscribe({ error: (e: any) => console.error('No se pudo registrar el aviso general ' + avisoId, e) });
+    });
+  }
   avisosSeleccionados: Set<number> = new Set();
 
   // Años que el usuario seleccionado YA tiene marcados como pagados (de
@@ -91,6 +131,10 @@ export class NewReceiptComponent implements OnInit {
   convenioAccion: string | number = '';
   convenioComentario = '';
   convenioFechaCompromiso = '';
+  convenioAdeudo: number | null = null;
+  // Carta del usuario a la que se liga el convenio (para poder generar la 2da si incumple).
+  cartasLigables: AvisoAdeudoModel[] = [];
+  cartaConvenioId: number | null = null;
   // Al editar: convenio al que ya quedó ligado este recibo.
   convenioLigadoId: number | null = null;
   // Al editar: cuánto de cada cargo ya se aplicó con ESTE recibo (cargoId -> monto).
@@ -155,8 +199,9 @@ export class NewReceiptComponent implements OnInit {
     const nombreCompleto = [persona?.nombre, persona?.nombre2, persona?.app, persona?.apm]
       .filter(Boolean).join(' ');
     this.usuarioSeleccionado = receipt.waterUser
-      ? { noUsuario: receipt.waterUser.noUsuario, nombreCompleto }
+      ? { noUsuario: receipt.waterUser.noUsuario, nombreCompleto, aguaUsuarioId: receipt.waterUser.aguaUsuarioId }
       : null;
+    this.cargarAvisosGenerales(receipt.waterUser?.aguaUsuarioId);
     this.cargarAniosPagados(receipt.waterUser?.noUsuario);
     this.cargarCargosPendientes(receipt.waterUser?.noUsuario);
 
@@ -204,10 +249,61 @@ export class NewReceiptComponent implements OnInit {
   // siguen sin marcarse como atendidos -- normalmente porque aún no se
   // capturaba el recibo que los liquida, que es justo lo que se está
   // haciendo ahora mismo en este formulario.
+  // Al elegir un convenio YA existente que está ligado a una carta, no se
+  // vuelve a ligar a otra (ej. el de un Segundo aviso): se limpia la carta.
+  get convenioYaLigadoACarta(): AvisoAdeudoModel | WaterAgreementModel | null {
+    if (typeof this.convenioAccion !== 'number') return null;
+    const c = this.conveniosUsuario.find(x => x.aguaConvenioId === this.convenioAccion);
+    return c && c.folioAvisoOrigen ? c : null;
+  }
+
+  // Al capturar un recibo nuevo, si el usuario tiene un convenio abierto (no
+  // Cumplido ni Cancelado) queda elegido el más reciente; se puede cambiar a
+  // "Ninguno" o a otro. No se toca al editar un recibo ya guardado.
+  private preseleccionarConvenio(): void {
+    if (this.esEdicion || this.convenioAccion !== '') return;
+    const abierto = this.conveniosUsuario.find(c => {
+      const n = (c.estatusConvenio?.nombre || '').toLowerCase();
+      return n !== 'cumplido' && n !== 'cancelado';
+    });
+    if (abierto) {
+      this.convenioAccion = abierto.aguaConvenioId;
+      this.onConvenioChange();
+    }
+  }
+
+  onConvenioChange(): void {
+    if (this.convenioYaLigadoACarta) {
+      this.cartaConvenioId = null;
+    } else if (this.cartaConvenioId == null && this.cartasLigables.length > 0) {
+      this.cartaConvenioId = this.cartasLigables[0].avisoAdeudoId;
+    }
+  }
+
   private cargarAvisosPendientes(aguaUsuarioId?: number): void {
+    this.cargarAvisosGenerales(aguaUsuarioId);
     this.avisosPendientes = [];
     this.avisosSeleccionados = new Set();
+    this.cartasLigables = [];
+    this.cartaConvenioId = null;
     if (!aguaUsuarioId) return;
+
+    // Cartas del usuario que aún pueden ligarse a un convenio (activas y sin
+    // atender); por default queda elegida la más reciente.
+    this.avisoAdeudoService.getPorUsuario(aguaUsuarioId).subscribe({
+      next: (resp: any) => {
+        if (resp.metadata?.code !== '00') return;
+        const todas: AvisoAdeudoModel[] = resp.data || [];
+        // Un Primer aviso ya superado por un Segundo posterior no se ofrece:
+        // la carta vigente es la más reciente.
+        const superada = (a: AvisoAdeudoModel) => a.tipoAviso === 'PRIMERO'
+          && todas.some(b => b.tipoAviso === 'SEGUNDO' && !b.cancelada && b.aguaUsuarioId === a.aguaUsuarioId
+                             && b.folioNotificacion > a.folioNotificacion);
+        this.cartasLigables = todas.filter(a => !a.cancelada && !a.aguaConvenioId && !a.atendido && !superada(a));
+        this.cartaConvenioId = this.cartasLigables.length > 0 ? this.cartasLigables[0].avisoAdeudoId : null;
+      },
+      error: (e: any) => console.error(e)
+    });
 
     this.avisoAdeudoService.getPendientesDeAtencion(aguaUsuarioId).subscribe({
       next: (resp: any) => {
@@ -231,7 +327,10 @@ export class NewReceiptComponent implements OnInit {
     if (!noUsuario) return;
 
     this.agreementService.getByNoUser(noUsuario).subscribe({
-      next: (resp: any) => this.conveniosUsuario = resp?.data || [],
+      next: (resp: any) => {
+        this.conveniosUsuario = resp?.data || [];
+        this.preseleccionarConvenio();
+      },
       error: () => this.conveniosUsuario = []
     });
 
@@ -477,6 +576,7 @@ export class NewReceiptComponent implements OnInit {
 
   private guardarRecibo(): void {
     const data = this.prepareUserData();
+    const gen = this.snapshotGenerales();
 
     // Editar un recibo ya existente es una acción puntual: se guarda y se
     // cierra el diálogo (a diferencia de capturar uno nuevo, que se queda
@@ -485,6 +585,7 @@ export class NewReceiptComponent implements OnInit {
       this.receiptService.updateReceipt(this.editandoReciboId!, data).subscribe({
         next: () => {
           this.vincularAvisosSeleccionados();
+          this.registrarGenerales(gen);
           this.dialogRef.close(1);
         },
         error: () => this.dialogRef.close(2)
@@ -499,6 +600,7 @@ export class NewReceiptComponent implements OnInit {
       this.receiptService.saveReceipt(data).subscribe({
         next: () => {
           this.vincularAvisosSeleccionados();
+          this.registrarGenerales(gen);
           this.dialogRef.close(1);
         },
         error: () => this.dialogRef.close(2)
@@ -510,7 +612,7 @@ export class NewReceiptComponent implements OnInit {
     // formulario para el siguiente recibo (más abajo) -- si se leyera
     // this.avisosSeleccionados directo dentro del next() de guardado, para
     // cuando la respuesta llegue ya se habría vaciado.
-    this.saveReceiptData(data, Number(this.receiptForm.get('noFolio')?.value) || undefined, new Set(this.avisosSeleccionados));
+    this.saveReceiptData(data, Number(this.receiptForm.get('noFolio')?.value) || undefined, new Set(this.avisosSeleccionados), gen);
 
     const newFolio = Number(this.receiptForm.get('noFolio')?.value) || 0;
     this.receiptForm.get('noFolio')?.setValue(newFolio + 1);
@@ -522,12 +624,17 @@ export class NewReceiptComponent implements OnInit {
     this.usuarioSeleccionado = null;
     this.avisosPendientes = [];
     this.avisosSeleccionados = new Set();
+    this.avisosGenerales = [];
+    this.avisosGeneralesSel = new Set();
     this.ultimoRecibo = null;
     this.cargosPendientes = [];
     this.conveniosUsuario = [];
     this.convenioAccion = '';
     this.convenioComentario = '';
     this.convenioFechaCompromiso = '';
+    this.convenioAdeudo = null;
+    this.cartasLigables = [];
+    this.cartaConvenioId = null;
     this.limpiarAniosMarcados();
   }
 
@@ -581,7 +688,9 @@ export class NewReceiptComponent implements OnInit {
       aguaConvenioId: typeof this.convenioAccion === 'number' ? this.convenioAccion : null,
       crearConvenio: this.convenioAccion === 'NUEVO',
       convenioComentario: this.convenioComentario.trim() || null,
-      convenioFechaCompromiso: this.convenioAccion === 'NUEVO' && this.convenioFechaCompromiso ? this.convenioFechaCompromiso : null,
+      avisoAdeudoIdConvenio: this.convenioAccion !== '' && !this.convenioYaLigadoACarta ? this.cartaConvenioId : null,
+      convenioAdeudo: this.convenioAccion !== '' && this.convenioAdeudo != null ? this.convenioAdeudo : null,
+      convenioFechaCompromiso: this.convenioAccion !== '' && this.convenioFechaCompromiso ? this.convenioFechaCompromiso : null,
       waterReceiptPayment: waterReceiptPayments,
       waterUser: {
         noUsuario: this.usuarioSeleccionado?.noUsuario,
@@ -591,12 +700,13 @@ export class NewReceiptComponent implements OnInit {
     };
   }
 
-  private saveReceiptData(data: any, folioParaVincular?: number, avisosParaVincular?: Set<number>): void {
+  private saveReceiptData(data: any, folioParaVincular?: number, avisosParaVincular?: Set<number>, gen?: { usuarioId?: number; folio?: number; ids: number[]; fecha: string }): void {
     this.receiptService.saveReceipt(data)
       .subscribe({
         next: () => {
           console.info('Guardado exitoso');
           this.vincularAvisosSeleccionados(folioParaVincular, avisosParaVincular);
+          if (gen) this.registrarGenerales(gen);
         },
         error: () => console.error('Error al guardar'),
         complete: () => console.info('Proceso completado')

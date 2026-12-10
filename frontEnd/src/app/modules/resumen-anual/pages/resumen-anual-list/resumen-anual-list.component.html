@@ -17,11 +17,11 @@
           <table class="tabla-resumen">
             <thead>
               <tr>
-                <th>Inicial</th>
+                <th>Saldo caja inicial</th>
                 <th>Recibos Caja</th>
-                <th>Efectivo</th>
+                <th>Ingresos (efectivo)</th>
                 <th>Egresos</th>
-                <th>Saldo caja</th>
+                <th>Saldo</th>
               </tr>
             </thead>
             <tbody>
@@ -43,31 +43,35 @@
                 <thead>
                   <tr>
                     <th>Mes</th>
-                    <th class="right">Total mes</th>
+                    <th class="right">Saldo caja</th>
+                    <th class="right">Ingresos (efectivo)</th>
                     <th class="right">Recibos Caja</th>
-                    <th class="right">Efectivo</th>
                     <th class="right">Egresos</th>
+                    <th class="right">Saldo</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr *ngFor="let mes of fila.meses">
                     <td>{{ mes.mesNombre }}</td>
-                    <td class="right">${{ mes.totalMes | number:'1.2-2' }}</td>
-                    <td class="right">${{ mes.recibosCaja | number:'1.2-2' }}</td>
+                    <td class="right">${{ mes.saldoInicial | number:'1.2-2' }}</td>
                     <td class="right">${{ mes.efectivo | number:'1.2-2' }}</td>
-                    <td class="right">${{ mes.egresos | number:'1.2-2' }}</td>
+                    <td class="right">${{ mes.recibosCaja | number:'1.2-2' }}</td>
+                    <td class="right">${{ mes.egresos | number:'1.2-2' }}<span *ngIf="mes.egresosPendientes" style="font-size:.8em;opacity:.7" title="Incluye gastos aun sin vale"> *</span></td>
+                    <td class="right"><strong>${{ mes.saldoFinal | number:'1.2-2' }}</strong></td>
                   </tr>
                 </tbody>
                 <tfoot>
                   <tr>
-                    <td><strong>Total</strong></td>
-                    <td class="right"><strong>${{ (fila.recibosCaja + fila.efectivo) | number:'1.2-2' }}</strong></td>
-                    <td class="right"><strong>${{ fila.recibosCaja | number:'1.2-2' }}</strong></td>
+                    <td><strong>Año</strong></td>
+                    <td class="right"><strong>${{ fila.inicial | number:'1.2-2' }}</strong></td>
                     <td class="right"><strong>${{ fila.efectivo | number:'1.2-2' }}</strong></td>
+                    <td class="right"><strong>${{ fila.recibosCaja | number:'1.2-2' }}</strong></td>
                     <td class="right"><strong>${{ fila.egresos | number:'1.2-2' }}</strong></td>
+                    <td class="right"><strong>${{ fila.saldoCaja | number:'1.2-2' }}</strong></td>
                   </tr>
                 </tfoot>
               </table>
+              <p class="hint" style="font-size:.85em;opacity:.8">El saldo de cada mes es el saldo caja del mes siguiente. Recibos Caja es informativo (no entra al saldo). * El mes incluye gastos aun sin vale.</p>
             </div>
 
             <div class="tabla-categoria">

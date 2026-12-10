@@ -95,6 +95,29 @@ public class WaterEgresoHelper {
         return suma;
     }
 
+    // Edita los datos propios de un vale (cabecera). El monto solo se acepta
+    // cuando el vale NO tiene lineas (vale de un solo pago); si tiene lineas,
+    // el monto es siempre la suma de ellas y se recalcula en el servicio.
+    public void actualizarCabecera(WaterEgresoEntity vale, WaterEgresoDto request) {
+        PersonEntity persona = request.getPersonaId() != null
+                ? personRepository.findById(request.getPersonaId())
+                        .orElseThrow(() -> new NoSuchElementException("No se encontró la persona con el ID: " + request.getPersonaId()))
+                : null;
+        vale.setFechaPago(request.getFechaPago());
+        vale.setFechaCompra(request.getFechaCompra());
+        vale.setNoFolio(request.getNoFolio());
+        vale.setDescripcion(request.getDescripcion());
+        vale.setJustificacion(request.getJustificacion());
+        vale.setProveedor(request.getProveedor());
+        vale.setPersona(persona);
+        vale.setTipoComprobante(request.getTipoComprobanteId() != null
+                ? waterHelper.getCatalogOptionOrThrow(request.getTipoComprobanteId()) : null);
+        vale.setConcepto(request.getConceptoId() != null
+                ? waterHelper.getCatalogOptionOrThrow(request.getConceptoId()) : null);
+        vale.setUserIdUpdate(1); // TODO: Keycloak
+        vale.setDateUpdate(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
+    }
+
     // Gasto suelto: nivel = 2, sin cabecera todavía (egresoPadre = null).
     // Se captura día a día durante el mes y queda "pendiente" hasta que se
     // incluye en un vale con emitirVale().

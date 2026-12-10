@@ -320,6 +320,7 @@ public class AdeudoLuzService {
             }
         }
 
+        final double tasaInteresDiaCache = valorGeneralService.getMontoVigente(ValorGeneralClave.INTERES_MORATORIO_DIA, anioHasta);
         List<AdeudoLuzUsuarioDto> resultado = new ArrayList<>();
         for (WaterUserEntity user : usuarios) {
             List<Integer> periodos = periodosPorUsuario.get(user.getAguaUsuarioId());
@@ -380,7 +381,7 @@ public class AdeudoLuzService {
                     ? fechaUltimoPago.toLocalDate()
                     : LocalDate.of(periodos.get(0), 1, 1);
             long diasAtraso = Math.max(0, ChronoUnit.DAYS.between(fechaInicioAtraso, LocalDate.now()));
-            double tasaInteresDia = valorGeneralService.getMontoVigente(ValorGeneralClave.INTERES_MORATORIO_DIA, anioHasta);
+            double tasaInteresDia = tasaInteresDiaCache;
             double interesMoratorio = diasAtraso * tasaInteresDia;
             dto.setInteresMoratorio(interesMoratorio);
             dto.setAdeudoTotal(dto.getAdeudoTotal() + interesMoratorio);
@@ -447,6 +448,17 @@ public class AdeudoLuzService {
             // adeudo. Si ya existe ese pago, se da por cubierto; si no,
             // debe el monto vigente de ese año. Mismo criterio que la cuota
             // anual de Luz (findByConceptoAndAnio), sin cargo de por medio.
+            // Una consulta por año (no una por usuario y año) y el monto vigente
+            // se calcula una sola vez por año: antes esto hacía miles de consultas.
+            Map<Integer, Set<Integer>> usuariosConMttoPorAnio = new HashMap<>();
+            Map<Integer, Double> montoMttoPorAnio = new HashMap<>();
+            for (Integer anioMtto : ANIOS_MANTENIMIENTO) {
+                usuariosConMttoPorAnio.put(anioMtto, waterReceiptPaymentRepository
+                        .findByConceptoAndAnio(CONCEPTO_MTTO_ID, anioMtto).stream()
+                        .map(pg -> pg.getWaterReceipt().getWaterUser().getAguaUsuarioId())
+                        .collect(Collectors.toSet()));
+                montoMttoPorAnio.put(anioMtto, valorGeneralService.getMontoVigente(ValorGeneralClave.MANTENIMIENTO, anioMtto));
+            }
             for (AdeudoLuzUsuarioDto dto : resultado) {
                 Map<Integer, Double> mantenimientoPorAnio = new TreeMap<>();
                 List<Integer> periodos = dto.getPeriodosAdeudados();
@@ -454,12 +466,10 @@ public class AdeudoLuzService {
                     if (periodos == null || !periodos.contains(anio)) {
                         continue;
                     }
-                    boolean yaPagoMtto = waterReceiptPaymentRepository
-                            .existsByConceptoAndAnioAndUsuario(CONCEPTO_MTTO_ID, anio, dto.getAguaUsuarioId());
-                    if (yaPagoMtto) {
+                    if (usuariosConMttoPorAnio.getOrDefault(anio, Set.of()).contains(dto.getAguaUsuarioId())) {
                         continue;
                     }
-                    double monto = valorGeneralService.getMontoVigente(ValorGeneralClave.MANTENIMIENTO, anio);
+                    double monto = montoMttoPorAnio.getOrDefault(anio, 0d);
                     if (monto > 0) {
                         mantenimientoPorAnio.put(anio, monto);
                     }

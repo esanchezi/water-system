@@ -12,6 +12,7 @@ import { PeopleDetailsComponent } from '../delegacion/people/people-details/peop
 import { AssemblyListComponent } from '../assembly/components/assembly-list/assembly-list.component';
 import { AssemblyDetailsComponent } from '../assembly/components/assembly-details/assembly-details.component';
 import { HouseListComponent } from '../house/pages/house-list/house-list.component';
+import { HouseMapComponent } from '../house/pages/house-map/house-map.component';
 import { HouseDetailsComponent } from '../house/pages/house-details/house-details.component';
 import { PersonListComponent } from '../person/pages/person-list/person-list.component';
 import { PersonDetailsComponent } from '../person/pages/person-details/person-details.component';
@@ -26,6 +27,8 @@ import { DeudorListComponent } from '../deudor/pages/deudor-list/deudor-list.com
 import { TotalPorAnioListComponent } from '../total-por-anio/pages/total-por-anio-list/total-por-anio-list.component';
 import { EgresoListComponent } from '../egreso/pages/egreso-list/egreso-list.component';
 import { EgresoGastosComponent } from '../egreso/pages/egreso-gastos/egreso-gastos.component';
+import { EgresoRelacionadosComponent } from '../egreso/pages/egreso-relacionados/egreso-relacionados.component';
+import { EgresoHubComponent } from '../egreso/pages/egreso-hub/egreso-hub.component';
 import { EgresoValesComponent } from '../egreso/pages/egreso-vales/egreso-vales.component';
 import { ResumenAnualListComponent } from '../resumen-anual/pages/resumen-anual-list/resumen-anual-list.component';
 import { CensoResumenComponent } from '../censo/pages/censo-resumen/censo-resumen.component';
@@ -39,9 +42,11 @@ import { AvisoPadronListComponent } from '../aviso-padron/pages/aviso-padron-lis
 import { AvisoResponsablePagoListComponent } from '../aviso-responsable-pago/pages/aviso-responsable-pago-list/aviso-responsable-pago-list.component';
 import { ValorGeneralListComponent } from '../valor-general/pages/valor-general-list/valor-general-list.component';
 import { AvisoInformativoAdeudoListComponent } from '../aviso-informativo-adeudo/pages/aviso-informativo-adeudo-list/aviso-informativo-adeudo-list.component';
+import { AvisosGeneralesComponent } from '../aviso-general/pages/avisos-generales/avisos-generales.component';
 import { BuscarFolioComponent } from '../carta-folio/pages/buscar-folio/buscar-folio.component';
 import { LecturaMedidorListComponent } from '../lectura-medidor/pages/lectura-medidor-list/lectura-medidor-list.component';
 import { AvisoMedidorListComponent } from '../aviso-medidor/pages/aviso-medidor-list/aviso-medidor-list.component';
+import { AvisoComiteListComponent } from '../aviso-comite/pages/aviso-comite-list/aviso-comite-list.component';
 
 export const childRoutes: Routes = [
     { path: '', component: HomeComponent },
@@ -58,6 +63,7 @@ export const childRoutes: Routes = [
     { path: 'assemblyList', component: AssemblyListComponent },
     { path: 'assemblyDetails', component: AssemblyDetailsComponent },
     { path: 'houseList', component: HouseListComponent },
+    { path: 'houseMap', component: HouseMapComponent },
     { path: 'houseDetails', component: HouseDetailsComponent },
     { path: 'groupList', component: GroupListComponent},
     { path: 'groupDetails', component: GroupDetailsComponent},
@@ -71,6 +77,8 @@ export const childRoutes: Routes = [
     { path: 'egresoList', component: EgresoListComponent },
     { path: 'egresoGastos', component: EgresoGastosComponent },
     { path: 'egresoVales', component: EgresoValesComponent },
+    { path: 'egresos', component: EgresoHubComponent },
+    { path: 'egresoRelacionados', component: EgresoRelacionadosComponent },
     { path: 'resumenAnual', component: ResumenAnualListComponent },
     { path: 'censoResumen', component: CensoResumenComponent },
     { path: 'preregistroList', component: PreregistroListComponent },
@@ -84,8 +92,10 @@ export const childRoutes: Routes = [
     { path: 'valorGeneral', component: ValorGeneralListComponent },
     { path: 'avisoInformativoAdeudo', component: AvisoInformativoAdeudoListComponent },
     { path: 'avisoMedidor', component: AvisoMedidorListComponent },
+    { path: 'avisoComite', component: AvisoComiteListComponent },
     { path: 'lecturaMedidor', component: LecturaMedidorListComponent },
     { path: 'buscarFolio', component: BuscarFolioComponent },
+    { path: 'avisosGenerales', component: AvisosGeneralesComponent },
 ];
 
 @NgModule({

@@ -15,6 +15,12 @@ public class WaterHouseDto implements Serializable {
     private String nombre;
     private String calle;
     private String lado;
+    private String tipo;
+    private Boolean sinToma;
+    private String svPano;
+    private Double svHeading;
+    private Double svPitch;
+    private Double svZoom;
     private BigDecimal lat;
     private BigDecimal lng;
     private String observaciones;

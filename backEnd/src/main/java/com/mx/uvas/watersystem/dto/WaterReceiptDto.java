@@ -28,7 +28,11 @@ public class WaterReceiptDto implements Serializable {
     // comprometida opcional.
     private String convenioComentario;
     private Boolean crearConvenio;
+    // Carta de adeudo a la que se liga el convenio del recibo (opcional).
+    private Integer avisoAdeudoIdConvenio;
     private LocalDate convenioFechaCompromiso;
+    // Adeudo del convenio (opcional; si no viene se calcula).
+    private Double convenioAdeudo;
     // Solo lectura: cargos del usuario a los que se aplicó este recibo.
     private List<CargoAplicadoDto> cargosAplicados;
 }

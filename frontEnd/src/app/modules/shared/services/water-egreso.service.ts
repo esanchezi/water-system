@@ -33,6 +33,34 @@ export class WaterEgresoService {
     return this.http.put(`${BASE}/${id}/marcar`, body);
   }
 
+  // Lista plana de todos los gastos.
+  getTodosLosGastos(): Observable<any> {
+    return this.http.get(`${BASE}/gastos`);
+  }
+
+  // Gastos ligados a usuarios (reporte de cortes / ficha del usuario).
+  getRelacionados(filtros: { desde?: string; hasta?: string; motivo?: string; aguaUsuarioId?: number } = {}): Observable<any> {
+    const p = new URLSearchParams();
+    Object.entries(filtros).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') p.set(k, String(v)); });
+    const q = p.toString();
+    return this.http.get(`${BASE}/relacionados${q ? '?' + q : ''}`);
+  }
+
+  // Edita un vale ya emitido (cabecera).
+  actualizarVale(id: number, body: any): Observable<any> {
+    return this.http.put(`${BASE}/${id}`, body);
+  }
+
+  // Quita (desactiva) un gasto, pendiente o dentro de un vale.
+  desactivarGasto(id: number): Observable<any> {
+    return this.http.put(`${BASE}/gasto/${id}/deactivate`, {});
+  }
+
+  // Agrega un gasto directo a un vale ya emitido.
+  crearGastoEnVale(valeId: number, body: any): Observable<any> {
+    return this.http.post(`${BASE}/${valeId}/gasto`, body);
+  }
+
   // Captura de un gasto suelto (todavía sin vale).
   crearGasto(body: any): Observable<any> {
     return this.http.post(`${BASE}/gasto`, body);

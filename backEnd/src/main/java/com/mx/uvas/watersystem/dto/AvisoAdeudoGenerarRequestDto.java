@@ -9,6 +9,9 @@ import java.util.List;
 @Data
 public class AvisoAdeudoGenerarRequestDto implements Serializable {
     private List<Integer> aguaUsuarioIds;
+    // Si la carta se genera por incumplimiento de un convenio (desde la
+    // pantalla de Convenios): el convenio incumplido. Se menciona en la carta.
+    private Integer aguaConvenioIncumplidoId;
     // "PRIMERO" o "SEGUNDO".
     private String tipoAviso;
     // Fecha completa (día+mes+año) en la que debe presentarse en las

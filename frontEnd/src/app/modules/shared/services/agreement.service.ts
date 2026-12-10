@@ -20,6 +20,15 @@ export class AgreementService {
     return this.http.get(`${BASE}/${noUser}`);
   }
 
+  // Estatus manual del convenio (Activo / Cumplido / Incumplido / Cancelado...).
+  cambiarEstatus(aguaConvenioId: number, estatusConvenioId: number, comentarioEstatus?: string, fechaEstatus?: string): Observable<any> {
+    return this.http.put(`${BASE}/${aguaConvenioId}/estatus`, { estatusConvenioId, comentarioEstatus, fechaEstatus });
+  }
+
+  actualizar(aguaConvenioId: number, body: any): Observable<any> {
+    return this.http.put(`${BASE}/${aguaConvenioId}`, body);
+  }
+
   save(body: any): Observable<any> {
     return this.http.post(`${BASE}/`, body);
   }

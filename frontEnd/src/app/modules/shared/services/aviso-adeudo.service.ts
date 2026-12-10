@@ -49,7 +49,8 @@ export class AvisoAdeudoService {
     tipoAviso: string,
     fechaPresentacion: string,
     noRegistrados: UsuarioNoRegistradoModel[] = [],
-    usuariosManuales: UsuarioManualAdeudoModel[] = []
+    usuariosManuales: UsuarioManualAdeudoModel[] = [],
+    aguaConvenioIncumplidoId?: number
   ): Observable<HttpResponse<Blob>> {
     // El backend solo espera aguaUsuarioId/montoAdeudo/observacion/
     // calcularAutomatico -- se limpian los campos que solo son para mostrar
@@ -61,7 +62,7 @@ export class AvisoAdeudoService {
       calcularAutomatico: u.calcularAutomatico
     }));
     return this.http.post(`${this.baseUrl}/generar`,
-      { aguaUsuarioIds, tipoAviso, fechaPresentacion, noRegistrados, usuariosManuales: usuariosManualesPayload }, {
+      { aguaUsuarioIds, tipoAviso, fechaPresentacion, noRegistrados, usuariosManuales: usuariosManualesPayload, aguaConvenioIncumplidoId }, {
       observe: 'response',
       responseType: 'blob'
     });
@@ -83,6 +84,21 @@ export class AvisoAdeudoService {
       observe: 'response',
       responseType: 'blob'
     });
+  }
+
+  // Qué carta procede a partir de un convenio incumplido (Primero, Segundo o ninguna).
+  siguienteCartaConvenio(aguaConvenioId: number): Observable<any> {
+    return this.http.get(`${this.baseUrl}/convenio/${aguaConvenioId}/siguienteCarta`);
+  }
+
+  // Liga la carta de una persona sin usuario (y las demás con su mismo nombre) a un usuario.
+  vincularUsuario(avisoAdeudoId: number, aguaUsuarioId: number): Observable<any> {
+    return this.http.put(`${this.baseUrl}/${avisoAdeudoId}/vincularUsuario/${aguaUsuarioId}`, {});
+  }
+
+  // Corrige el nombre de una carta de persona sin usuario en el sistema.
+  cambiarNombre(avisoAdeudoId: number, nombre: string, aplicarATodas: boolean): Observable<any> {
+    return this.http.put(`${this.baseUrl}/${avisoAdeudoId}/nombre`, { nombre, aplicarATodas });
   }
 
   // Liga una carta con un convenio ya existente del mismo usuario.

@@ -139,6 +139,14 @@
                                 (click)="toggleDetalle(element); $event.stopPropagation()">
                             <mat-icon>{{ expandedElement === element ? 'expand_less' : 'expand_more' }}</mat-icon>
                         </button>
+                        <button mat-icon-button color="primary" matTooltip="Editar el vale"
+                                (click)="editarVale(element); $event.stopPropagation()">
+                            <mat-icon>edit</mat-icon>
+                        </button>
+                        <button mat-icon-button color="primary" matTooltip="Agregar un gasto a este vale"
+                                (click)="agregarGastoAVale(element); $event.stopPropagation()">
+                            <mat-icon>playlist_add</mat-icon>
+                        </button>
                         <button mat-icon-button color="warn" matTooltip="Desactivar"
                                 (click)="eliminar(element); $event.stopPropagation()">
                             <mat-icon>delete</mat-icon>

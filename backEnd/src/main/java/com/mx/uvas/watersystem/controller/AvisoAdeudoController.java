@@ -112,6 +112,31 @@ public class AvisoAdeudoController {
         }
     }
 
+    // Liga la carta de una persona sin usuario (y las demás con el mismo
+    // nombre) a un usuario ya registrado.
+    @PutMapping("/{avisoAdeudoId}/vincularUsuario/{aguaUsuarioId}")
+    public ResponseEntity<AvisoAdeudoRestResponse> vincularUsuario(@PathVariable Integer avisoAdeudoId,
+                                                                   @PathVariable Integer aguaUsuarioId) {
+        return avisoAdeudoService.vincularUsuario(avisoAdeudoId, aguaUsuarioId);
+    }
+
+    // Corrige el nombre de una carta de persona SIN usuario en el sistema
+    // (opcionalmente en las demás cartas sin usuario con el mismo nombre).
+    @PutMapping("/{avisoAdeudoId}/nombre")
+    public ResponseEntity<AvisoAdeudoRestResponse> cambiarNombre(@PathVariable Integer avisoAdeudoId,
+                                                                 @RequestBody java.util.Map<String, Object> body) {
+        String nombre = body.get("nombre") != null ? String.valueOf(body.get("nombre")) : null;
+        boolean aplicarATodas = Boolean.TRUE.equals(body.get("aplicarATodas"));
+        return avisoAdeudoService.cambiarNombre(avisoAdeudoId, nombre, aplicarATodas);
+    }
+
+    // Qué carta procede a partir de un convenio incumplido.
+    @GetMapping("/convenio/{aguaConvenioId}/siguienteCarta")
+    public ResponseEntity<com.mx.uvas.watersystem.utils.RestResponse<com.mx.uvas.watersystem.dto.SiguienteCartaConvenioDto>> siguienteCartaDeConvenio(
+            @PathVariable Integer aguaConvenioId) {
+        return avisoAdeudoService.siguienteCartaDeConvenio(aguaConvenioId);
+    }
+
     @PutMapping("/{avisoAdeudoId}/reactivar")
     public ResponseEntity<AvisoAdeudoRestResponse> reactivar(@PathVariable Integer avisoAdeudoId) {
         return avisoAdeudoService.reactivar(avisoAdeudoId);

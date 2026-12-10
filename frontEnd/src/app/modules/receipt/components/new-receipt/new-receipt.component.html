@@ -12,10 +12,10 @@
 
           <!-- 🔹 AUTOCOMPLETE USUARIO -->
           <mat-form-field>
-            <mat-label>N° Usuario</mat-label>
+            <mat-label>N° Usuario o nombre</mat-label>
 
             <input matInput
-                    placeholder="N° Usuario"
+                    placeholder="N° Usuario o nombre"
                     formControlName="noUsuario"
                     [matAutocomplete]="auto"
                     required />
@@ -185,7 +185,7 @@
           </p>
           <mat-form-field>
             <mat-label>Convenio</mat-label>
-            <mat-select [(ngModel)]="convenioAccion" [ngModelOptions]="{standalone: true}">
+            <mat-select [(ngModel)]="convenioAccion" [ngModelOptions]="{standalone: true}" (selectionChange)="onConvenioChange()">
               <mat-option value="">Ninguno</mat-option>
               <mat-option value="NUEVO">Crear convenio nuevo con este comentario</mat-option>
               <mat-option *ngFor="let c of conveniosUsuario" [value]="c.aguaConvenioId">
@@ -194,35 +194,45 @@
               </mat-option>
             </mat-select>
           </mat-form-field>
-          <mat-form-field *ngIf="convenioAccion === 'NUEVO'">
+          <mat-form-field *ngIf="convenioAccion !== ''">
             <mat-label>Fecha comprometida (opcional)</mat-label>
             <input matInput type="date" [(ngModel)]="convenioFechaCompromiso" [ngModelOptions]="{standalone: true}">
+          </mat-form-field>
+          <mat-form-field *ngIf="convenioAccion !== ''">
+            <mat-label>Adeudo del convenio (opcional)</mat-label>
+            <input matInput type="number" min="0" [(ngModel)]="convenioAdeudo" [ngModelOptions]="{standalone: true}">
+            <mat-hint>Si lo dejas vacío se calcula solo; captúralo si hay que corregirlo</mat-hint>
           </mat-form-field>
           <mat-form-field *ngIf="convenioAccion !== ''" style="width: 100%;">
             <mat-label>Comentario del acuerdo</mat-label>
             <textarea matInput rows="3" [(ngModel)]="convenioComentario" [ngModelOptions]="{standalone: true}"
                       placeholder="Ej. paga $500 hoy y el resto en 15 días; si no cumple, procede el corte"></textarea>
           </mat-form-field>
+          <p class="hint" *ngIf="convenioAccion !== '' && convenioYaLigadoACarta">
+            Este convenio ya está ligado a la carta folio {{ $any(convenioYaLigadoACarta).folioAvisoOrigen }}: no hace falta ligarlo de nuevo.
+          </p>
+          <mat-form-field *ngIf="convenioAccion !== '' && !convenioYaLigadoACarta && cartasLigables.length > 0" style="width: 100%;">
+            <mat-label>Ligar a la carta</mat-label>
+            <mat-select [(ngModel)]="cartaConvenioId" [ngModelOptions]="{standalone: true}">
+              <mat-option [value]="null">No ligar a ninguna carta</mat-option>
+              <mat-option *ngFor="let a of cartasLigables" [value]="a.avisoAdeudoId">
+                Folio {{ a.folioNotificacion }} -- {{ a.tipoAviso === 'SEGUNDO' ? 'Segundo' : 'Primer' }} aviso{{ a.entregado ? ' (entregada)' : ' (sin entregar)' }}
+              </mat-option>
+            </mat-select>
+            <mat-hint>La carta queda cerrada por convenio; si incumple, desde Convenios se genera la siguiente carta</mat-hint>
+          </mat-form-field>
           <p class="hint" *ngIf="convenioLigadoId">Este recibo ya está ligado al convenio #{{ convenioLigadoId }}.</p>
         </mat-card-content>
       </mat-card>
 
-      <!-- AVISOS DE ADEUDO PENDIENTES DE COBRO -->
-      <mat-card *ngIf="avisosPendientes.length > 0">
-        <mat-card-title>Avisos de adeudo pendientes de cobro</mat-card-title>
+      <!-- AVISOS GENERALES PENDIENTES DE ENTREGAR -->
+      <mat-card *ngIf="avisosGenerales.length > 0">
+        <mat-card-title>Avisos generales por entregar</mat-card-title>
         <mat-card-content>
-          <p class="hint">
-            Este usuario tiene cartas de adeudo ya entregadas y sin marcar como cobradas. Marca aquí las que se liquidan
-            con este recibo -- se marcarán como "Pagado" y quedarán vinculadas al folio capturado arriba, sin necesidad de
-            ir después a su ficha a hacerlo por separado.
-          </p>
-          <div class="aviso-pendiente-item" *ngFor="let aviso of avisosPendientes">
-            <mat-checkbox
-              [checked]="avisosSeleccionados.has(aviso.avisoAdeudoId)"
-              (change)="toggleAviso(aviso.avisoAdeudoId)">
-              Folio {{ aviso.folioNotificacion }} -- {{ aviso.tipoAviso === 'SEGUNDO' ? 'Segundo aviso' : 'Primer aviso' }}
-              -- adeudo ${{ aviso.adeudoTotal }}
-              <span *ngIf="aviso.fechaEntrega"> -- entregado {{ aviso.fechaEntrega | date:'dd/MM/yyyy' }}</span>
+          <p class="hint">Marca los avisos (periodicidad de pago, reglas...) que se le entregan con este recibo; quedan registrados como enterados con el folio de este recibo. No requiere firma.</p>
+          <div *ngFor="let a of avisosGenerales">
+            <mat-checkbox [checked]="avisosGeneralesSel.has(a.avisoGeneralId)" (change)="toggleAvisoGeneral(a.avisoGeneralId)">
+              {{ a.tituloAviso }}
             </mat-checkbox>
           </div>
         </mat-card-content>

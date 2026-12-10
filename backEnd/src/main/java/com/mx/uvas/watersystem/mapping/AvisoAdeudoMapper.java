@@ -25,6 +25,7 @@ public class AvisoAdeudoMapper {
         dto.setFechaUltimoPago(entity.getFechaUltimoPago());
         dto.setFechaPresentacion(entity.getFechaPresentacion());
         dto.setFechaPresentacionOriginal(entity.getFechaPresentacionOriginal());
+        dto.setFechaPresentacionAcordada(entity.getFechaPresentacionAcordada());
         dto.setDateCambioFechaPresentacion(entity.getDateCambioFechaPresentacion());
         dto.setComentarioCambioFechaPresentacion(entity.getComentarioCambioFechaPresentacion());
         dto.setDateAdd(entity.getDateAdd());
@@ -55,6 +56,7 @@ public class AvisoAdeudoMapper {
         dto.setFolioConvenioVinculado(entity.getFolioConvenioVinculado());
         dto.setFechaCompromiso(entity.getFechaCompromiso());
         dto.setAguaConvenioId(entity.getAguaConvenioId());
+        dto.setConvenioIncumplidoId(entity.getConvenioIncumplidoId());
         dto.setFolioAvisoOrigen(entity.getFolioAvisoOrigen());
         return dto;
     }

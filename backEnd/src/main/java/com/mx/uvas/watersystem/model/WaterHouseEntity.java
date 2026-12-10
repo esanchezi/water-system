@@ -31,6 +31,15 @@ public class WaterHouseEntity implements Serializable {
     private BigDecimal lng;
     private String observaciones;
     private String lado;
+    // CASA (default/null) o TERRENO (baldío sin toma).
+    private String tipo;
+    // Casa o terreno marcado manualmente como SIN TOMA (no depende de sus usuarios).
+    private Boolean sinToma;
+    // Vista de calle (Street View) guardada de la casa.
+    private String svPano;
+    private Double svHeading;
+    private Double svPitch;
+    private Double svZoom;
     private Integer userIdAdd;
     private LocalDateTime dateAdd;
     private Integer userIdUpdate;
@@ -48,6 +57,7 @@ public class WaterHouseEntity implements Serializable {
             orphanRemoval = true,
             mappedBy = "waterHouse"
     )
+    @org.hibernate.annotations.BatchSize(size = 100)
     private Set<WaterUserEntity> listWaterUser;
 
 }
