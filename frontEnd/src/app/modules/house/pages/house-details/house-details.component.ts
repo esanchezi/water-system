@@ -392,6 +392,24 @@ export class HouseDetailsComponent implements OnInit, OnChanges {
   // ---- Adeudo de la casa (encabezado) ----
   adeudoCasa: { adeudoTotal: number; alCorriente: boolean; usuarios: any[] } | null = null;
 
+  // Estado de pago de cada usuario de la casa para su encabezado: rojo con adeudo,
+  // verde al corriente, gris en baja o sin dato.
+  // Desglose del adeudo (luz, cargos y multas, mantenimiento) para el tooltip.
+  desgloseAdeudo(user: any): string {
+    const a = this.adeudoCasa?.usuarios?.find((x: any) => x.aguaUsuarioId === user?.aguaUsuarioId);
+    if (!a || a.baja) return '';
+    const f = (n: number) => '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return `Aportación de luz: ${f(a.luz)}\nCargos y multas: ${f(a.cargos)}\nMantenimiento: ${f(a.mantenimiento)}\nTotal: ${f(a.adeudoTotal)}`;
+  }
+
+  estadoUsuario(user: any): { texto: string; color: string; fondo: string; fila: string } {
+    const a = this.adeudoCasa?.usuarios?.find((x: any) => x.aguaUsuarioId === user?.aguaUsuarioId);
+    if (!a) return { texto: '', color: 'transparent', fondo: 'transparent', fila: '' };
+    if (a.baja) return { texto: 'Baja', color: '#757575', fondo: '#eeeeee', fila: '#eeeeee' };
+    if (a.adeudoTotal > 0) return { texto: 'Adeudo $' + Number(a.adeudoTotal).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), color: '#c62828', fondo: '#ffebee', fila: '#ffcdd2' };
+    return { texto: 'Al corriente', color: '#2e7d32', fondo: '#e8f5e9', fila: '#c8e6c9' };
+  }
+
   private cargarAdeudoCasa(): void {
     this.adeudoCasa = null;
     const id = this.waterHouse?.casaId;

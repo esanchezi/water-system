@@ -20,7 +20,11 @@ public class CasaAdeudoDto implements Serializable {
         private Integer aguaUsuarioId;
         private Integer noUsuario;
         private String nombre;
+        // Total = luz (con interes) + cargos y multas + mantenimiento.
         private Double adeudoTotal;
+        private Double luz;
+        private Double cargos;
+        private Double mantenimiento;
         private Boolean baja;
     }
 }

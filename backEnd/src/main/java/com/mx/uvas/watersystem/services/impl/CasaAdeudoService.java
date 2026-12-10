@@ -34,11 +34,11 @@ public class CasaAdeudoService {
             dto.setCasaId(casaId);
             List<WaterUserEntity> usuarios = waterUserRepository.findByWaterHouse_CasaIdAndEstatus(casaId, 1).stream()
                     .filter(u -> u.getNoUsuario() != null && u.getNoUsuario() != 0).toList();
-            Map<Integer, Double> adeudos = new HashMap<>();
+            Map<Integer, AdeudoLuzUsuarioDto> adeudos = new HashMap<>();
             if (!usuarios.isEmpty()) {
                 List<Integer> ids = usuarios.stream().map(WaterUserEntity::getAguaUsuarioId).toList();
                 for (AdeudoLuzUsuarioDto a : adeudoLuzService.calcularParaUsuarios(ids)) {
-                    adeudos.put(a.getAguaUsuarioId(), a.getAdeudoTotal() != null ? a.getAdeudoTotal() : 0d);
+                    adeudos.put(a.getAguaUsuarioId(), a);
                 }
             }
             double total = 0;
@@ -51,7 +51,14 @@ public class CasaAdeudoService {
                         .filter(s -> s != null && !s.isBlank()).collect(java.util.stream.Collectors.joining(" ")));
                 String est = u.getEstatusComite() != null ? u.getEstatusComite().getNombre() : null;
                 x.setBaja(est != null && est.toLowerCase().contains("baja"));
-                x.setAdeudoTotal(adeudos.getOrDefault(u.getAguaUsuarioId(), 0d));
+                AdeudoLuzUsuarioDto a = adeudos.get(u.getAguaUsuarioId());
+                double luz = a != null && a.getAdeudoTotal() != null ? a.getAdeudoTotal() : 0d;
+                double cargos = a != null && a.getMultaAcumulada() != null ? a.getMultaAcumulada() : 0d;
+                double mtto = a != null && a.getMantenimientoPendiente() != null ? a.getMantenimientoPendiente() : 0d;
+                x.setLuz(luz);
+                x.setCargos(cargos);
+                x.setMantenimiento(mtto);
+                x.setAdeudoTotal(luz + cargos + mtto);
                 if (!Boolean.TRUE.equals(x.getBaja())) total += x.getAdeudoTotal();
                 dto.getUsuarios().add(x);
             }

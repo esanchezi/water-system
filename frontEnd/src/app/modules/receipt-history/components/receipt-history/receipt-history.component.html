@@ -2,9 +2,9 @@
     <h2 class="alinear">Historial Recibos de Pago</h2>
     <mat-card-header>
         <div>
-            <mat-form-field hintLabel="Busque folio" appearance="fill">
+            <mat-form-field hintLabel="Busque por folio, nombre, dirección o concepto" appearance="fill">
                 <mat-label>Buscar Folio</mat-label>
-                <input matInput #input (keyup)="buscar(input.value)">
+                <input matInput #input (input)="busqueda$.next(input.value)">
             </mat-form-field>
         </div>
     </mat-card-header>

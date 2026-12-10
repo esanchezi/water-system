@@ -24,7 +24,7 @@ export class UserReceiptComponent {
 
   displayColumns: string[] = [
     'noFolio', 'fecha', 'concepto', 'total','observaciones',
-    'conceptoPayment', 'montoRecibido', 'montoAplicado', 'anio'
+    'conceptoPayment', 'montoRecibido', 'montoAplicado', 'anio', 'acciones'
   ];
 
   dataSource = new MatTableDataSource<any>();
@@ -67,6 +67,25 @@ export class UserReceiptComponent {
     });
   }
 
+  // Editar el recibo al que pertenece la fila: abre el mismo formulario de
+  // Pagos, prellenado con todo el recibo (folio, fecha, montos aplicados...).
+  editarRecibo(row: any): void {
+    if (!row?.recibo) return;
+    const dialogRef = this.dialog.open(NewReceiptComponent, {
+      width: '1200px',
+      data: { receipt: row.recibo }
+    });
+
+    dialogRef.afterClosed().subscribe((result: any) => {
+      if (result === 1) {
+        this.snackBar.open('Recibo actualizado', 'Éxito', { duration: 3000 });
+        this.getReceipt();
+      } else if (result === 2) {
+        this.snackBar.open('No se pudo actualizar el recibo', 'Error', { duration: 3000 });
+      }
+    });
+  }
+
   getReceipt() {
     if (!this.usuario) return;
 
@@ -90,7 +109,8 @@ export class UserReceiptComponent {
             conceptoReceipt: recibo.concepto,
             observaciones: recibo.observaciones,
             total: recibo.total,
-            waterUser: recibo.waterUser
+            waterUser: recibo.waterUser,
+            recibo
           });
         });
       });

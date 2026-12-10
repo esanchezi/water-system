@@ -426,7 +426,7 @@
                     </div>
                 </mat-expansion-panel>
 
-                <mat-expansion-panel class="panel-claro" (opened)="cargarEgresosRelacionados()" hideToggle>
+                <mat-expansion-panel class="panel-oscuro" (opened)="cargarEgresosRelacionados()" hideToggle>
                     <mat-expansion-panel-header>
                         <mat-panel-title>Egresos relacionados</mat-panel-title>
                         <mat-panel-description>Pagos del comité ligados a este usuario (cortes, reconexiones...)</mat-panel-description>
@@ -448,7 +448,7 @@
                     </table>
                 </mat-expansion-panel>
 
-                <mat-expansion-panel class="panel-oscuro" hideToggle>
+                <mat-expansion-panel class="panel-claro" hideToggle>
                     <mat-expansion-panel-header>
                         <mat-panel-title>Censo de personas</mat-panel-title>
                         <mat-panel-description>Integrantes que habitan con este usuario (edad opcional)</mat-panel-description>
@@ -456,7 +456,7 @@
                     <app-user-censo [usuario]="usuario" [censoHabilitado]="esUsoDomestico"></app-user-censo>
                 </mat-expansion-panel>
 
-                <mat-expansion-panel class="panel-claro" hideToggle>
+                <mat-expansion-panel class="panel-oscuro" hideToggle>
                     <mat-expansion-panel-header>
                         <mat-panel-title>Calculadora de cuota (sugerencia)</mat-panel-title>
                         <mat-panel-description>Solo propone una categoría, no cambia la cuota sola</mat-panel-description>
@@ -504,7 +504,7 @@
                     </form>
                 </mat-expansion-panel>
 
-                <mat-expansion-panel class="panel-oscuro" hideToggle [expanded]="true">
+                <mat-expansion-panel class="panel-claro" hideToggle [expanded]="true">
                     <mat-expansion-panel-header>
                       <mat-panel-title>Domicilio / Casa</mat-panel-title>
                       <mat-panel-description>
@@ -605,7 +605,7 @@
                     </mat-card-actions>
                 </mat-expansion-panel>
 
-                <mat-expansion-panel class="panel-claro" (opened)="getNotify()" hideToggle>
+                <mat-expansion-panel class="panel-oscuro" (opened)="getNotify()" hideToggle>
                     <mat-expansion-panel-header>
                         <mat-panel-title>Avisos Usuario</mat-panel-title>
                         <mat-panel-description>Avisos realizados al usuario</mat-panel-description>
@@ -683,7 +683,7 @@
                     </form>
                 </mat-expansion-panel>
 
-                <mat-expansion-panel class="panel-oscuro" (opened)="getAgreements()" hideToggle>
+                <mat-expansion-panel class="panel-claro" (opened)="getAgreements()" hideToggle>
                     <mat-expansion-panel-header>
                         <mat-panel-title>Convenios</mat-panel-title>
                         <mat-panel-description>Convenios de pago / condonaciones del usuario</mat-panel-description>
@@ -728,7 +728,7 @@
                     </mat-card-actions>
                 </mat-expansion-panel>
 
-                <mat-expansion-panel class="panel-claro" (opened)="getAnnualPayments()" hideToggle>
+                <mat-expansion-panel class="panel-oscuro" (opened)="getAnnualPayments()" hideToggle>
                     <mat-expansion-panel-header>
                         <mat-panel-title>Años pagados</mat-panel-title>
                         <mat-panel-description>Marca los años ya cubiertos en su totalidad</mat-panel-description>
@@ -789,7 +789,7 @@
                     </form>
                 </mat-expansion-panel>
 
-                <mat-expansion-panel class="panel-oscuro" (opened)="getHistorialRenuncia()" hideToggle>
+                <mat-expansion-panel class="panel-claro" (opened)="getHistorialRenuncia()" hideToggle>
                     <mat-expansion-panel-header>
                         <mat-panel-title>Renuncia temporal al servicio</mat-panel-title>
                         <mat-panel-description>Art. 6 Bis -- suspende temporalmente el servicio a solicitud del usuario</mat-panel-description>
@@ -849,7 +849,7 @@
                     </mat-card-actions>
                 </mat-expansion-panel>
 
-                <mat-expansion-panel class="panel-claro" hideToggle>
+                <mat-expansion-panel class="panel-oscuro" hideToggle>
                     <mat-expansion-panel-header>
                         <mat-panel-title>Historial de revisiones</mat-panel-title>
                         <mat-panel-description>Toma/medidor, padrón, evidencia fotográfica</mat-panel-description>

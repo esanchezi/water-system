@@ -1,4 +1,6 @@
-import { Component, OnInit, ViewChild, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
+import { Subject, Subscription } from 'rxjs';
+import { debounceTime, switchMap } from 'rxjs/operators';
 import { MatDialog } from '@angular/material/dialog';
 import { MatPaginator } from '@angular/material/paginator';
 import { MatSnackBar, MatSnackBarRef, SimpleSnackBar } from '@angular/material/snack-bar';
@@ -12,7 +14,7 @@ import { NewReceiptHistoryComponent } from '../new-receipt-history/new-receipt-h
   templateUrl: './receipt-history.component.html',
   styleUrls: ['./receipt-history.component.css']
 })
-export class ReceiptHistoryComponent implements OnInit{
+export class ReceiptHistoryComponent implements OnInit, OnDestroy {
 
   private receiptService = inject(ReceiptHistoryService);
   private snackBar = inject(MatSnackBar);
@@ -20,9 +22,26 @@ export class ReceiptHistoryComponent implements OnInit{
   dataSource = new MatTableDataSource<WaterReceiptHistoryModel>();
   public dialog = inject(MatDialog);
 
+  // Busqueda con espera y solo la respuesta de lo ultimo escrito (antes cada tecla
+  // lanzaba una consulta y una respuesta lenta podia pisar a la correcta).
+  busqueda$ = new Subject<string>();
+  private sub?: Subscription;
+
   ngOnInit(): void {
     this.getReceipt();
+    this.sub = this.busqueda$.pipe(
+      debounceTime(300),
+      switchMap(t => {
+        const texto = (t || '').trim();
+        return texto.length === 0 ? this.receiptService.getReceipt() : this.receiptService.getReceiptByNoFolioOrNoUser(texto);
+      })
+    ).subscribe({
+      next: (v) => this.processReceiptResponse(v),
+      error: (e) => console.error(e)
+    });
   }
+
+  ngOnDestroy(): void { this.sub?.unsubscribe(); }
 
   @ViewChild(MatPaginator)
   paginator !: MatPaginator;

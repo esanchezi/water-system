@@ -18,7 +18,7 @@ export class ReceiptHistoryService {
   }
 
   getReceiptByNoFolioOrNoUser(no:any){
-    const endpoint = `${base_url}/findByNoFolioOrNombre/${no}`;
+    const endpoint = `${base_url}/findByNoFolioOrNombre/${encodeURIComponent(String(no))}`;
     return this.http.get(endpoint);
   }
 

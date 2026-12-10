@@ -3,20 +3,15 @@
     <button mat-stroked-button color="primary" (click)="volverACasas(false)"><mat-icon>arrow_back</mat-icon> Volver a Casas</button>
     <button mat-stroked-button color="primary" (click)="volverACasas(true)"><mat-icon>map</mat-icon> Volver al mapa</button>
   </div>
-  <!-- Encabezado: adeudo de luz de la casa (verde al corriente, rojo con adeudo) -->
+  <!-- Total de la casa (suma de sus usuarios, sin los que estan en baja); el detalle va en cada usuario -->
   <div *ngIf="adeudoCasa" [style.background]="adeudoCasa.alCorriente ? '#e8f5e9' : '#ffebee'"
        [style.border-left]="'6px solid ' + (adeudoCasa.alCorriente ? '#2e7d32' : '#d32f2f')"
-       style="border-radius:8px;padding:10px 16px;margin:8px 0;display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+       style="border-radius:8px;padding:8px 16px;margin:8px 0;display:flex;gap:12px;align-items:center">
     <mat-icon [style.color]="adeudoCasa.alCorriente ? '#2e7d32' : '#d32f2f'">{{ adeudoCasa.alCorriente ? 'check_circle' : 'warning' }}</mat-icon>
-    <strong [style.color]="adeudoCasa.alCorriente ? '#2e7d32' : '#d32f2f'" style="font-size:1.1em">
-      {{ adeudoCasa.alCorriente ? 'Al corriente' : 'Adeudo de luz: $' + (adeudoCasa.adeudoTotal | number:'1.2-2') }}
+    <strong [style.color]="adeudoCasa.alCorriente ? '#2e7d32' : '#c62828'" style="font-size:1.1em">
+      {{ adeudoCasa.alCorriente ? 'Casa al corriente' : 'Total de la casa: $' + (adeudoCasa.adeudoTotal | number:'1.2-2') }}
     </strong>
-    <ng-container *ngFor="let u of adeudoCasa.usuarios">
-      <span *ngIf="u.adeudoTotal > 0 && !u.baja" style="color:#b71c1c">
-        N° {{ u.noUsuario }} {{ u.nombre }}: ${{ u.adeudoTotal | number:'1.2-2' }}
-      </span>
-    </ng-container>
-    <span *ngIf="!adeudoCasa.usuarios.length" style="opacity:.7">Sin usuarios registrados</span>
+    <span style="opacity:.7">luz + cargos y multas + mantenimiento</span>
   </div>
 
   <mat-card>
@@ -30,8 +25,61 @@
 
   <mat-accordion>
 
+    <!-- Usuarios de la casa primero (pagos, datos de uso, censo); color de la fila segun su adeudo -->
+    <mat-expansion-panel *ngFor="let user of listWaterUser; trackBy: trackByUser; let i = index"
+      [style.border-left]="'6px solid ' + estadoUsuario(user).color">
+      <!-- Toda la fila (encabezado) lleva el color del estado de pago: rojo con adeudo, verde al corriente, gris baja -->
+      <mat-expansion-panel-header [style.background]="estadoUsuario(user).fila">
+        <mat-panel-title>
+          {{ user.person.nombre }} {{ user.person.nombre2 }}  {{ user.person.app }} {{ user.person.apm }}
+        </mat-panel-title>
+        <mat-panel-description fxLayout="row" fxLayoutAlign="space-between center">
+          <span>Usuario #{{ user.noUsuario }} - {{ user.observaciones }}</span>
+          <span *ngIf="estadoUsuario(user).texto" [style.background]="estadoUsuario(user).fondo" [style.color]="estadoUsuario(user).color"
+                [title]="desgloseAdeudo(user)" style="border-radius:12px;padding:2px 12px;font-weight:bold;white-space:nowrap;cursor:help">{{ estadoUsuario(user).texto }}</span>
+          <button mat-icon-button color="primary" (click)="$event.stopPropagation(); verUsuario(user)" title="Abrir la ficha del usuario (pestaña nueva)">
+            <mat-icon>open_in_new</mat-icon>
+          </button>
+          <button mat-icon-button color="warn" (click)="$event.stopPropagation(); onQuitarUsuario(user)" title="Quitar de la casa">
+            <mat-icon>link_off</mat-icon>
+          </button>
+        </mat-panel-description>
+      </mat-expansion-panel-header>
+
+      <mat-accordion>
+        <mat-expansion-panel class="panel-claro">
+          <mat-expansion-panel-header>
+            <mat-panel-title>Detalle pagos</mat-panel-title>
+          </mat-expansion-panel-header>
+          <app-user-receipt [usuario]="user"></app-user-receipt>
+        </mat-expansion-panel>
+
+        <mat-expansion-panel class="panel-oscuro">
+          <mat-expansion-panel-header>
+            <mat-panel-title>Usuario</mat-panel-title>
+          </mat-expansion-panel-header>
+          <app-user-uso [usuario]="user" (usoCambio)="onUsoCambio(user, $event)"></app-user-uso>
+        </mat-expansion-panel>
+
+        <mat-expansion-panel class="panel-claro">
+          <mat-expansion-panel-header>
+            <mat-panel-title>Censo de personas</mat-panel-title>
+          </mat-expansion-panel-header>
+          <app-user-censo [usuario]="user" [censoHabilitado]="censoHabilitado(user)"></app-user-censo>
+        </mat-expansion-panel>
+
+        <mat-expansion-panel class="panel-oscuro">
+          <mat-expansion-panel-header>
+            <mat-panel-title>Cargos / Multas</mat-panel-title>
+            <mat-panel-description>Cargos extra y multas aplicadas al usuario</mat-panel-description>
+          </mat-expansion-panel-header>
+          <app-user-charges [usuario]="user"></app-user-charges>
+        </mat-expansion-panel>
+      </mat-accordion>
+    </mat-expansion-panel>
+
     <!-- Mapa -->
-    <mat-expansion-panel class="panel-claro" [expanded]="true" (afterExpand)="recentrarMapa()">
+    <mat-expansion-panel class="panel-claro" (afterExpand)="recentrarMapa()">
       <mat-expansion-panel-header>
         <mat-panel-title>Ubicación de la propiedad</mat-panel-title>
         <mat-panel-description>
@@ -78,7 +126,7 @@
     </mat-expansion-panel>
 
     <!-- Fotos físicas de la casa (historial) -->
-    <mat-expansion-panel (opened)="cargarFotosCasa()">
+    <mat-expansion-panel class="panel-oscuro" (opened)="cargarFotosCasa()">
       <mat-expansion-panel-header>
         <mat-panel-title>Fotos de la casa</mat-panel-title>
         <mat-panel-description>Foto física actual e historial con fecha</mat-panel-description>
@@ -116,7 +164,7 @@
     </mat-expansion-panel>
 
     <!-- Agregar usuario existente a esta casa -->
-    <mat-expansion-panel class="panel-oscuro">
+    <mat-expansion-panel class="panel-claro">
       <mat-expansion-panel-header>
         <mat-panel-title>Agregar usuario</mat-panel-title>
         <mat-panel-description>
@@ -143,7 +191,7 @@
     </mat-expansion-panel>
 
     <!-- Preregistro: gente que vive aquí pero aún no es usuario formal -->
-    <mat-expansion-panel class="panel-claro" (opened)="getPreregistros()">
+    <mat-expansion-panel class="panel-oscuro" (opened)="getPreregistros()">
       <mat-expansion-panel-header>
         <mat-panel-title>Preregistro de personas</mat-panel-title>
         <mat-panel-description>
@@ -243,7 +291,7 @@
     </mat-expansion-panel>
 
     <!-- Responsables de pago del domicilio -->
-    <mat-expansion-panel class="panel-oscuro" (opened)="getHistorialResponsablePago()">
+    <mat-expansion-panel class="panel-claro" (opened)="getHistorialResponsablePago()">
       <mat-expansion-panel-header>
         <mat-panel-title>Responsables de pago</mat-panel-title>
         <mat-panel-description>
@@ -282,56 +330,6 @@
       <p class="mat-hint" *ngIf="!cargandoHistorialResponsablePago && historialResponsablePago.length === 0">
         Sin avisos generados para esta casa.
       </p>
-    </mat-expansion-panel>
-
-    <!-- Un acordeón por usuario de la casa: pagos, datos de uso, censo -->
-    <mat-expansion-panel *ngFor="let user of listWaterUser; trackBy: trackByUser; let i = index"
-      [ngClass]="i % 2 === 0 ? 'panel-claro' : 'panel-oscuro'">
-      <mat-expansion-panel-header>
-        <mat-panel-title>
-          {{ user.person.nombre }} {{ user.person.nombre2 }}  {{ user.person.app }} {{ user.person.apm }}
-        </mat-panel-title>
-        <mat-panel-description fxLayout="row" fxLayoutAlign="space-between center">
-          <span>Usuario #{{ user.noUsuario }} - {{ user.observaciones }}</span>
-          <button mat-icon-button color="primary" (click)="$event.stopPropagation(); verUsuario(user)" title="Abrir la ficha del usuario (pestaña nueva)">
-            <mat-icon>open_in_new</mat-icon>
-          </button>
-          <button mat-icon-button color="warn" (click)="$event.stopPropagation(); onQuitarUsuario(user)" title="Quitar de la casa">
-            <mat-icon>link_off</mat-icon>
-          </button>
-        </mat-panel-description>
-      </mat-expansion-panel-header>
-
-      <mat-accordion>
-        <mat-expansion-panel class="panel-claro">
-          <mat-expansion-panel-header>
-            <mat-panel-title>Detalle pagos</mat-panel-title>
-          </mat-expansion-panel-header>
-          <app-user-receipt [usuario]="user"></app-user-receipt>
-        </mat-expansion-panel>
-
-        <mat-expansion-panel class="panel-oscuro">
-          <mat-expansion-panel-header>
-            <mat-panel-title>Usuario</mat-panel-title>
-          </mat-expansion-panel-header>
-          <app-user-uso [usuario]="user" (usoCambio)="onUsoCambio(user, $event)"></app-user-uso>
-        </mat-expansion-panel>
-
-        <mat-expansion-panel class="panel-claro">
-          <mat-expansion-panel-header>
-            <mat-panel-title>Censo de personas</mat-panel-title>
-          </mat-expansion-panel-header>
-          <app-user-censo [usuario]="user" [censoHabilitado]="censoHabilitado(user)"></app-user-censo>
-        </mat-expansion-panel>
-
-        <mat-expansion-panel class="panel-oscuro">
-          <mat-expansion-panel-header>
-            <mat-panel-title>Cargos / Multas</mat-panel-title>
-            <mat-panel-description>Cargos extra y multas aplicadas al usuario</mat-panel-description>
-          </mat-expansion-panel-header>
-          <app-user-charges [usuario]="user"></app-user-charges>
-        </mat-expansion-panel>
-      </mat-accordion>
     </mat-expansion-panel>
   </mat-accordion>
 </div>
