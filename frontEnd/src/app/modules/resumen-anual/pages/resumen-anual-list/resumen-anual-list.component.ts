@@ -48,4 +48,13 @@ export class ResumenAnualListComponent implements OnInit {
   sumaMantenimiento(fila: ResumenAnualFilaModel): number {
     return fila.categorias.reduce((acc, c) => acc + (c.mantenimiento || 0), 0);
   }
+
+  // Total del año de un concepto de ingreso (pie de la tabla de ingresos por concepto).
+  totalConcepto(fila: ResumenAnualFilaModel, concepto: string): number {
+    return (fila.ingresosPorConcepto || []).reduce((acc, m) => acc + (m.montos?.[concepto] || 0), 0);
+  }
+
+  totalIngresos(fila: ResumenAnualFilaModel): number {
+    return (fila.ingresosPorConcepto || []).reduce((acc, m) => acc + (m.total || 0), 0);
+  }
 }

@@ -21,6 +21,13 @@ export interface ResumenAnualCategoriaMesModel {
   mantenimiento: number;
 }
 
+export interface ResumenAnualIngresoMesModel {
+  mes: number;
+  mesNombre: string;
+  montos: { [concepto: string]: number };
+  total: number;
+}
+
 export interface ResumenAnualFilaModel {
   anio: number;
   inicial: number;
@@ -30,6 +37,9 @@ export interface ResumenAnualFilaModel {
   saldoCaja: number;
   meses: ResumenAnualMesModel[];
   categorias: ResumenAnualCategoriaMesModel[];
+  // Ingresos por concepto de cobro: columnas (conceptos del año) y desglose mensual.
+  conceptosIngreso?: string[];
+  ingresosPorConcepto?: ResumenAnualIngresoMesModel[];
 }
 
 export interface ResumenAnualModel {

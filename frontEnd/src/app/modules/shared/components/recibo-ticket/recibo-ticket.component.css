@@ -1,0 +1,5 @@
+.zona-previa { background: #eceff1; padding-top: 8px; }
+.ayuda { margin: 0 0 8px; opacity: 0.75; font-size: 0.9em; text-align: center; }
+.hoja { display: flex; justify-content: center; }
+.hoja .ticket-80 { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); padding: 4mm 3mm; width: 80mm; }
+.marca-copia { font-size: 0.7em; font-weight: normal; opacity: 0.7; }

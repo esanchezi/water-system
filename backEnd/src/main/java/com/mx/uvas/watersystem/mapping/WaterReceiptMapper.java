@@ -21,6 +21,12 @@ public class WaterReceiptMapper {
             BeanUtils.copyProperties(entity.getWaterUser(),user);
             user.setCasaNoTexto(com.mx.uvas.watersystem.utils.CasaCalleHelper.casaTexto(entity.getWaterUser()));
             user.setCalleNombre(com.mx.uvas.watersystem.utils.CasaCalleHelper.calle(entity.getWaterUser()));
+            // Dirección del usuario (calle y número) para el ticket y los estados de cuenta.
+            if (entity.getWaterUser().getAddress() != null) {
+                var adress = new AdressDto();
+                BeanUtils.copyProperties(entity.getWaterUser().getAddress(), adress);
+                user.setAdress(adress);
+            }
             response.setWaterUser(user);
             if (entity.getWaterUser().getPerson() != null){
                 var person = new PersonDto();

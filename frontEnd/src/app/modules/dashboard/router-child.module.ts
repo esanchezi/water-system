@@ -13,6 +13,9 @@ import { AssemblyListComponent } from '../assembly/components/assembly-list/asse
 import { AssemblyDetailsComponent } from '../assembly/components/assembly-details/assembly-details.component';
 import { HouseListComponent } from '../house/pages/house-list/house-list.component';
 import { HouseMapComponent } from '../house/pages/house-map/house-map.component';
+import { NegocioReglasComponent } from '../house/pages/negocio-reglas/negocio-reglas.component';
+import { NegocioListComponent } from '../house/pages/negocio-list/negocio-list.component';
+import { NegocioDetailsComponent } from '../house/pages/negocio-details/negocio-details.component';
 import { HouseDetailsComponent } from '../house/pages/house-details/house-details.component';
 import { PersonListComponent } from '../person/pages/person-list/person-list.component';
 import { PersonDetailsComponent } from '../person/pages/person-details/person-details.component';
@@ -23,6 +26,7 @@ import { CatalogDetailComponent } from '../catalog/pages/catalog-detail/catalog-
 import { ConvenioListComponent } from '../convenio/pages/convenio-list/convenio-list.component';
 import { CuotaListComponent } from '../cuota/pages/cuota-list/cuota-list.component';
 import { CuotaDetailComponent } from '../cuota/pages/cuota-detail/cuota-detail.component';
+import { CuotaAnioComponent } from '../cuota/pages/cuota-anio/cuota-anio.component';
 import { DeudorListComponent } from '../deudor/pages/deudor-list/deudor-list.component';
 import { TotalPorAnioListComponent } from '../total-por-anio/pages/total-por-anio-list/total-por-anio-list.component';
 import { EgresoListComponent } from '../egreso/pages/egreso-list/egreso-list.component';
@@ -64,6 +68,9 @@ export const childRoutes: Routes = [
     { path: 'assemblyDetails', component: AssemblyDetailsComponent },
     { path: 'houseList', component: HouseListComponent },
     { path: 'houseMap', component: HouseMapComponent },
+    { path: 'negocioReglas', component: NegocioReglasComponent },
+    { path: 'negocioList', component: NegocioListComponent },
+    { path: 'negocioDetails', component: NegocioDetailsComponent },
     { path: 'houseDetails', component: HouseDetailsComponent },
     { path: 'groupList', component: GroupListComponent},
     { path: 'groupDetails', component: GroupDetailsComponent},
@@ -72,6 +79,7 @@ export const childRoutes: Routes = [
     { path: 'convenioList', component: ConvenioListComponent },
     { path: 'cuotaList', component: CuotaListComponent },
     { path: 'cuotaDetail', component: CuotaDetailComponent },
+    { path: 'cuotaAnio', component: CuotaAnioComponent },
     { path: 'deudorList', component: DeudorListComponent },
     { path: 'totalPorAnio', component: TotalPorAnioListComponent },
     { path: 'egresoList', component: EgresoListComponent },

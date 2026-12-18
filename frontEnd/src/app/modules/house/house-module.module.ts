@@ -8,6 +8,10 @@ import { HouseMapComponent } from './pages/house-map/house-map.component';
 import { HouseNewComponent } from './pages/house-new/house-new.component';
 import { GoogleMapsModule } from "@angular/google-maps";
 import { HouseFormComponent } from './components/house-form/house-form.component';
+import { NegocioNuevoComponent } from './components/negocio-nuevo/negocio-nuevo.component';
+import { NegocioReglasComponent } from './pages/negocio-reglas/negocio-reglas.component';
+import { NegocioListComponent } from './pages/negocio-list/negocio-list.component';
+import { NegocioDetailsComponent } from './pages/negocio-details/negocio-details.component';
 import { MaterialModule } from '../core/material.module';
 
 
@@ -17,7 +21,11 @@ import { MaterialModule } from '../core/material.module';
     HouseDetailsComponent,
     HouseNewComponent,
     HouseFormComponent,
-    HouseMapComponent
+    HouseMapComponent,
+    NegocioNuevoComponent,
+    NegocioReglasComponent,
+    NegocioListComponent,
+    NegocioDetailsComponent
   ],
   imports: [
     CommonModule,

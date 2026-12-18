@@ -1,0 +1,8 @@
+<div class="tarjetas" role="radiogroup">
+  <button *ngFor="let o of opciones" type="button" class="tarjeta" role="radio"
+          [class.sel]="esSeleccionada(o)" [class.morado]="tono === 'morado'"
+          [attr.aria-checked]="esSeleccionada(o)" (click)="elegir(o)">
+    <mat-icon>{{ o.icono }}</mat-icon>
+    <span><strong>{{ o.titulo }}</strong><small *ngIf="o.detalle">{{ o.detalle }}</small></span>
+  </button>
+</div>

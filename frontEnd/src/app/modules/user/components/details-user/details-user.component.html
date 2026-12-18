@@ -130,134 +130,12 @@
             <app-user-receipt [usuario]="usuario"></app-user-receipt>
 
             <mat-accordion class="user-headers-align">
-                <mat-expansion-panel class="panel-oscuro" (opened)="getCharges()" hideToggle>
+                <mat-expansion-panel class="panel-oscuro" hideToggle>
                     <mat-expansion-panel-header>
                         <mat-panel-title>Cargos / Multas</mat-panel-title>
                         <mat-panel-description>Cargos extra y multas aplicadas al usuario</mat-panel-description>
                     </mat-expansion-panel-header>
-                    <table mat-table [dataSource]="dataSourceCharge" class="mat-cell">
-                        <ng-container matColumnDef="concepto">
-                            <th mat-header-cell *matHeaderCellDef>Concepto</th>
-                            <td mat-cell *matCellDef="let element">{{element.concepto?.nombre}}</td>
-                            <td mat-footer-cell *matFooterCellDef></td>
-                        </ng-container>
-                        <ng-container matColumnDef="descripcion">
-                            <th mat-header-cell *matHeaderCellDef>Descripción</th>
-                            <td mat-cell *matCellDef="let element">{{element.descripcion}}</td>
-                            <td mat-footer-cell *matFooterCellDef><strong>Totales</strong></td>
-                        </ng-container>
-                        <ng-container matColumnDef="monto">
-                            <th mat-header-cell *matHeaderCellDef>Monto</th>
-                            <td mat-cell *matCellDef="let element">{{element.monto | currency}}</td>
-                            <td mat-footer-cell *matFooterCellDef><strong>{{totalMonto | currency}}</strong></td>
-                        </ng-container>
-                        <ng-container matColumnDef="fechaStr">
-                            <th mat-header-cell *matHeaderCellDef>Fecha</th>
-                            <td mat-cell *matCellDef="let element">{{element.fechaStr}}</td>
-                            <td mat-footer-cell *matFooterCellDef></td>
-                        </ng-container>
-                        <ng-container matColumnDef="montoPagado">
-                            <th mat-header-cell *matHeaderCellDef>Pagado</th>
-                            <td mat-cell *matCellDef="let element">{{element.montoPagado | currency}}</td>
-                            <td mat-footer-cell *matFooterCellDef><strong>{{totalPagado | currency}}</strong></td>
-                        </ng-container>
-                        <ng-container matColumnDef="montoCondonado">
-                            <th mat-header-cell *matHeaderCellDef>Condonado</th>
-                            <td mat-cell *matCellDef="let element">{{element.montoCondonado | currency}}</td>
-                            <td mat-footer-cell *matFooterCellDef><strong>{{totalCondonado | currency}}</strong></td>
-                        </ng-container>
-                        <ng-container matColumnDef="saldo">
-                            <th mat-header-cell *matHeaderCellDef>Saldo</th>
-                            <td mat-cell *matCellDef="let element">{{element.saldo | currency}}</td>
-                            <td mat-footer-cell *matFooterCellDef><strong>{{totalSaldo | currency}}</strong></td>
-                        </ng-container>
-                        <ng-container matColumnDef="estatusPago">
-                            <th mat-header-cell *matHeaderCellDef>Estatus</th>
-                            <td mat-cell *matCellDef="let element">
-                                {{element.pagado ? 'Pagado' : (element.montoPagado > 0 ? 'Parcial' : 'Pendiente')}}
-                            </td>
-                            <td mat-footer-cell *matFooterCellDef></td>
-                        </ng-container>
-                        <tr mat-header-row *matHeaderRowDef="displayColumnsCharge"></tr>
-                        <tr mat-row *matRowDef="let row; columns:displayColumnsCharge"></tr>
-                        <tr mat-footer-row *matFooterRowDef="displayColumnsCharge"></tr>
-                    </table>
-                    <mat-paginator [pageSizeOptions]="[10,20,30]" showFirstLastButtons></mat-paginator>
-
-                    <!-- Cada cargo puede tener varios abonos (distintos folios); se listan aquí. -->
-                    <div *ngFor="let cargo of dataSourceCharge.data" style="margin: 8px 0;">
-                        <span *ngIf="cargo.pagos?.length"><strong>{{cargo.concepto.nombre}} — abonos:</strong>
-                            <span *ngFor="let p of cargo.pagos"> folio {{p.noFolio}}: {{p.montoAplicado | currency}};</span>
-                        </span>
-                    </div>
-
-                    <h4>Nuevo cargo</h4>
-                    <form [formGroup]="chargeForm">
-                        <div fxLayout="row wrap" fxLayoutGap="24px" fxLayoutAlign="start stretch">
-                            <mat-form-field appearance="outline" fxFlex="30%">
-                                <mat-label>Concepto</mat-label>
-                                <mat-select formControlName="conceptoId" required (selectionChange)="onConceptoCargoChange($event.value)">
-                                    <mat-option *ngFor="let cat of conceptosCargo" [value]="cat.catalogoOpcionesId">
-                                        {{ cat.nombre }}
-                                    </mat-option>
-                                </mat-select>
-                            </mat-form-field>
-
-                            <mat-form-field appearance="outline" fxFlex="20%">
-                                <mat-label>Monto</mat-label>
-                                <input matInput type="number" placeholder="monto" formControlName="monto" required />
-                            </mat-form-field>
-
-                            <mat-form-field appearance="outline" fxFlex="20%">
-                                <mat-label>Fecha</mat-label>
-                                <input matInput type="date" formControlName="fecha" required />
-                            </mat-form-field>
-
-                            <mat-form-field appearance="outline" fxFlex="45%">
-                                <mat-label>Descripción</mat-label>
-                                <input matInput placeholder="descripción" formControlName="descripcion" />
-                            </mat-form-field>
-
-                            <mat-form-field appearance="outline" class="w-100">
-                                <mat-label>Comentario</mat-label>
-                                <textarea matInput rows="2" placeholder="comentario" formControlName="comentario"></textarea>
-                            </mat-form-field>
-                        </div>
-                        <mat-card-actions align="end">
-                            <button mat-raised-button color="primary" [disabled]="chargeForm.invalid" (click)="onSaveCharge()">
-                                <mat-icon>save</mat-icon> Registrar cargo
-                            </button>
-                        </mat-card-actions>
-                    </form>
-
-                    <h4>Registrar abono</h4>
-                    <form [formGroup]="paymentForm">
-                        <div fxLayout="row wrap" fxLayoutGap="24px" fxLayoutAlign="start stretch">
-                            <mat-form-field appearance="outline" fxFlex="45%">
-                                <mat-label>Cargo</mat-label>
-                                <mat-select formControlName="aguaUsuarioCargoId" required>
-                                    <mat-option *ngFor="let cargo of dataSourceCharge.data" [value]="cargo.aguaUsuarioCargoId" [disabled]="cargo.pagado">
-                                        {{ cargo.concepto.nombre }} — saldo: {{ cargo.saldo | currency }}
-                                    </mat-option>
-                                </mat-select>
-                            </mat-form-field>
-
-                            <mat-form-field appearance="outline" fxFlex="20%">
-                                <mat-label>Folio recibo</mat-label>
-                                <input matInput type="number" placeholder="Folio" formControlName="noFolio" required />
-                            </mat-form-field>
-
-                            <mat-form-field appearance="outline" fxFlex="20%">
-                                <mat-label>Monto del abono</mat-label>
-                                <input matInput type="number" placeholder="monto" formControlName="montoAplicado" required />
-                            </mat-form-field>
-                        </div>
-                        <mat-card-actions align="end">
-                            <button mat-raised-button color="accent" [disabled]="paymentForm.invalid" (click)="onAddPayment()">
-                                <mat-icon>payments</mat-icon> Registrar abono
-                            </button>
-                        </mat-card-actions>
-                    </form>
+                    <app-user-charges [usuario]="usuario" (cargosCargados)="onCargosCargados($event)"></app-user-charges>
                 </mat-expansion-panel>
 
                 <mat-expansion-panel class="panel-claro" hideToggle>
@@ -329,87 +207,11 @@
                           </mat-select>
                         </mat-form-field>
 
-                        <mat-form-field appearance="outline" fxFlex="45%">
-                          <mat-label>Estatus toma</mat-label>
-                          <mat-select formControlName="fkEstatusTomaId">
-                            <mat-option *ngFor="let cat of estatusToma" [value]="cat.catalogoOpcionesId">
-                              {{ cat.nombre }}
-                            </mat-option>
-                          </mat-select>
-                        </mat-form-field>
                       </div>
 
-                      <div fxLayout="row" fxLayoutGap="32px" fxLayoutAlign="start center">
-                        <mat-checkbox color="primary" formControlName="tieneToma">Tiene toma</mat-checkbox>
-                      </div>
-
-                      <!-- 1. Estatus de la toma (arriba). 2. Si no está "Sin
-                           conexión", pasamos a clasificar habita/renta. -->
-                      <p *ngIf="tomaSinConexion" class="mat-hint">
-                        La toma está marcada como "Sin conexión" -- selecciona un estatus de toma distinto
-                        para clasificar si habita domicilio, es renta, doméstico o negocio.
-                      </p>
-
-                      <div *ngIf="!tomaSinConexion">
-                        <!-- 3. Habita domicilio / es renta -->
-                        <div fxLayout="row" fxLayoutGap="32px" fxLayoutAlign="start center">
-                          <mat-checkbox color="primary" formControlName="habitaDomicilio">Habita domicilio</mat-checkbox>
-                          <mat-checkbox color="primary" formControlName="inmuebleRenta">Es renta</mat-checkbox>
-                        </div>
-
-                        <!-- 4. Checkbox independiente de negocio -- aplica salvo en la
-                             rama de renta-sin-habitar (ahí ya hay radio excluyente).
-                             Cubre: vive aquí y también tiene una tiendita (no
-                             excluyente con habitar), y también el caso de toma
-                             conectada sin habitar y sin ser renta pero que sí es
-                             negocio (ej. bodega/local propio, sin vivir ahí ni
-                             rentarlo a nadie). -->
-                        <div *ngIf="mostrarNegocioIndependiente" fxLayout="row" fxLayoutAlign="start center">
-                          <mat-checkbox color="primary" formControlName="esNegocio">Es un negocio</mat-checkbox>
-                        </div>
-
-                        <!-- 6. Si es renta (y no habita), sí se pregunta doméstico/negocio
-                             de forma excluyente -- una renta se ocupa de una forma u otra. -->
-                        <div *ngIf="mostrarUsoToggle">
-                          <p class="mat-hint">¿Es uso doméstico o negocio?</p>
-                          <mat-radio-group formControlName="esNegocio" fxLayout="row" fxLayoutGap="32px">
-                            <mat-radio-button color="primary" [value]="false">Doméstico</mat-radio-button>
-                            <mat-radio-button color="primary" [value]="true">Negocio</mat-radio-button>
-                          </mat-radio-group>
-                        </div>
-
-                        <p *ngIf="!detailsForm.value.habitaDomicilio && !detailsForm.value.inmuebleRenta && !esUsoNegocio" class="mat-hint">
-                          Marca "Habita domicilio", "Es renta", o "Es un negocio" para clasificar el uso.
-                        </p>
-
-                        <!-- 8. Si es negocio: "censo de negocio" -- giro y tamaño. -->
-                        <div *ngIf="esUsoNegocio">
-                          <div fxLayout="row" fxLayoutAlign="start center">
-                            <mat-form-field appearance="outline" fxFlex="40%">
-                              <mat-label>Giro del negocio (opcional)</mat-label>
-                              <mat-select formControlName="giroNegocioId">
-                                <mat-option [value]="null">Sin especificar</mat-option>
-                                <mat-option *ngFor="let g of girosNegocio" [value]="g.catalogoOpcionesId">
-                                  {{ g.nombre }}
-                                </mat-option>
-                              </mat-select>
-                            </mat-form-field>
-                          </div>
-                          <div fxLayout="row" fxLayoutGap="32px" fxLayoutAlign="start center">
-                            <mat-checkbox color="primary" formControlName="tieneLocal">Tiene local (espacio físico dedicado)</mat-checkbox>
-                            <mat-checkbox color="primary" formControlName="localRentadoPorUsuario" *ngIf="detailsForm.value.tieneLocal">
-                              El local lo renta el mismo usuario
-                            </mat-checkbox>
-                          </div>
-                        </div>
-
-                        <!-- 5/7. Si es doméstico (vive ahí, o es renta pero no negocio):
-                             el censo de personas aplica y se muestra en su propio
-                             acordeón "Censo de personas". -->
-                        <p *ngIf="esUsoDomestico" class="mat-hint">
-                          Uso doméstico -- el censo de personas está habilitado en el acordeón "Censo de personas".
-                        </p>
-                      </div>
+                      <!-- Toma, ocupación, uso y local: un solo componente compartido con la ficha de casa. -->
+                      <app-user-uso [usuario]="$any(user)" [casaId]="user?.casaId ?? null" [mostrarGuardar]="false"
+                                    (valoresCambio)="alCambiarUso($event)"></app-user-uso>
 
                       <div>
                         <mat-form-field appearance="outline" class="w-100">
@@ -504,7 +306,10 @@
                     </form>
                 </mat-expansion-panel>
 
-                <mat-expansion-panel class="panel-claro" hideToggle [expanded]="true">
+                <!-- Contraído al abrir el detalle. El contenido se crea hasta que se abre el panel
+                     (matExpansionPanelContent): así el mapa de Google se dibuja con su tamaño real y
+                     no queda gris/vacío por haberse iniciado dentro de un panel cerrado. -->
+                <mat-expansion-panel class="panel-claro" hideToggle>
                     <mat-expansion-panel-header>
                       <mat-panel-title>Domicilio / Casa</mat-panel-title>
                       <mat-panel-description>
@@ -513,6 +318,7 @@
                       </mat-panel-description>
                     </mat-expansion-panel-header>
 
+                    <ng-template matExpansionPanelContent>
                     <div fxLayout="row wrap" fxLayoutGap="24px" fxLayoutAlign="start stretch">
                       <mat-form-field appearance="outline" fxFlex="30%">
                         <mat-label>Sección</mat-label>
@@ -603,6 +409,7 @@
                         <mat-icon>save</mat-icon> Guardar
                       </button>
                     </mat-card-actions>
+                    </ng-template>
                 </mat-expansion-panel>
 
                 <mat-expansion-panel class="panel-oscuro" (opened)="getNotify()" hideToggle>
@@ -730,8 +537,8 @@
 
                 <mat-expansion-panel class="panel-oscuro" (opened)="getAnnualPayments()" hideToggle>
                     <mat-expansion-panel-header>
-                        <mat-panel-title>Años pagados</mat-panel-title>
-                        <mat-panel-description>Marca los años ya cubiertos en su totalidad</mat-panel-description>
+                        <mat-panel-title>Años pagados / condonados</mat-panel-title>
+                        <mat-panel-description>Pagado = ya cubierto; condonado = no se cobra. Meses, montos y cortes: "Cortes y condonaciones"</mat-panel-description>
                     </mat-expansion-panel-header>
                     <table mat-table [dataSource]="dataSourceAnnualPayment" class="mat-cell">
                         <ng-container matColumnDef="anio">
@@ -782,6 +589,10 @@
                             </mat-form-field>
                         </div>
                         <mat-card-actions align="end">
+                            <button mat-stroked-button type="button" [disabled]="annualPaymentForm.invalid" (click)="onMarcarCondonado()"
+                                    title="El año no se pagó: queda como condonado y no cuenta como ingreso">
+                                <mat-icon>volunteer_activism</mat-icon> Marcar como condonado
+                            </button>
                             <button mat-raised-button color="primary" [disabled]="annualPaymentForm.invalid" (click)="onSaveAnnualPayment()">
                                 <mat-icon>save</mat-icon> Marcar como pagado
                             </button>
@@ -789,7 +600,17 @@
                     </form>
                 </mat-expansion-panel>
 
-                <mat-expansion-panel class="panel-claro" (opened)="getHistorialRenuncia()" hideToggle>
+                <mat-expansion-panel class="panel-claro" hideToggle>
+                    <mat-expansion-panel-header>
+                        <mat-panel-title>Cortes y condonaciones</mat-panel-title>
+                        <mat-panel-description>Corte del servicio y condonación de luz (año, meses o monto)</mat-panel-description>
+                    </mat-expansion-panel-header>
+                    <ng-template matExpansionPanelContent>
+                        <app-user-ajustes-luz [usuario]="user"></app-user-ajustes-luz>
+                    </ng-template>
+                </mat-expansion-panel>
+
+                <mat-expansion-panel class="panel-oscuro" (opened)="getHistorialRenuncia()" hideToggle>
                     <mat-expansion-panel-header>
                         <mat-panel-title>Renuncia temporal al servicio</mat-panel-title>
                         <mat-panel-description>Art. 6 Bis -- suspende temporalmente el servicio a solicitud del usuario</mat-panel-description>
@@ -849,7 +670,7 @@
                     </mat-card-actions>
                 </mat-expansion-panel>
 
-                <mat-expansion-panel class="panel-oscuro" hideToggle>
+                <mat-expansion-panel class="panel-claro" hideToggle>
                     <mat-expansion-panel-header>
                         <mat-panel-title>Historial de revisiones</mat-panel-title>
                         <mat-panel-description>Toma/medidor, padrón, evidencia fotográfica</mat-panel-description>
@@ -857,7 +678,7 @@
                     <app-user-revision [usuario]="usuario"></app-user-revision>
                 </mat-expansion-panel>
 
-                <mat-expansion-panel class="panel-claro" hideToggle>
+                <mat-expansion-panel class="panel-oscuro" hideToggle>
                     <mat-expansion-panel-header>
                         <mat-panel-title>Avisos generales (enterado)</mat-panel-title>
                         <mat-panel-description>Reglas y avisos para todos -- fecha, hoja y renglón de la firma</mat-panel-description>
@@ -865,7 +686,7 @@
                     <app-usuario-avisos-generales [aguaUsuarioId]="usuario?.aguaUsuarioId"></app-usuario-avisos-generales>
                 </mat-expansion-panel>
 
-                <mat-expansion-panel class="panel-oscuro" (opened)="getCartasGeneradas()" hideToggle>
+                <mat-expansion-panel class="panel-claro" (opened)="getCartasGeneradas()" hideToggle>
                     <mat-expansion-panel-header>
                         <mat-panel-title>Cartas generadas</mat-panel-title>
                         <mat-panel-description>Adeudo, bomba, padrón, informativo y medidor -- entrega y presentación</mat-panel-description>
@@ -920,7 +741,7 @@
         </div>
     </form>
 
-    <mat-expansion-panel class="panel-claro" (opened)="getAssembly()" hideToggle>
+    <mat-expansion-panel class="panel-oscuro" (opened)="getAssembly()" hideToggle>
         <mat-expansion-panel-header>
             <mat-panel-title>Asambleas</mat-panel-title>
             <mat-panel-description>Asistencia asamblea</mat-panel-description>

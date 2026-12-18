@@ -31,8 +31,47 @@
   font-size: 0.85rem;
 }
 
+.tabla-reparto {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0 4px;
+  font-size: 0.9rem;
+}
+
+.tabla-reparto th,
+.tabla-reparto td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.tabla-reparto .num {
+  text-align: right;
+}
+
+.tabla-reparto tr.cubierto td { background: #e8f5e9; }
+.tabla-reparto tr.parcial td { background: #fff8e1; }
+
+.aviso-sobrante {
+  color: #c62828;
+  font-weight: 500;
+}
+
 .ultimo-recibo mat-icon {
   font-size: 18px;
   height: 18px;
   width: 18px;
 }
+/* Usuario y su cuota asignada, uno junto al otro. */
+.usuario-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.cuota-asignada {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: #f3e5f5;
+  color: #6a1b9a;
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-weight: 600;
+}
+.cuota-asignada mat-icon { font-size: 18px; height: 18px; width: 18px; }

@@ -22,6 +22,10 @@ public interface IWaterReceiptService {
     // antes de guardar un recibo nuevo.
     ResponseEntity<WaterReceiptRestResponse> findByNoFolioExacto(Integer noFolio);
 
+    // Siguiente folio del sistema: consecutivo desde 100,001 (los folios de
+    // talonario impresos son menores a 100,000).
+    Integer siguienteFolio();
+
     WaterReceiptDto create(WaterReceiptDto request);
 
     ResponseEntity<WaterReceiptRestResponse> update(Integer id, WaterReceiptDto request);

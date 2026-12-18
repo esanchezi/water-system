@@ -3,6 +3,7 @@ package com.mx.uvas.watersystem.services.impl;
 import com.mx.uvas.watersystem.dto.ResumenAnualCategoriaMesDto;
 import com.mx.uvas.watersystem.dto.ResumenAnualDto;
 import com.mx.uvas.watersystem.dto.ResumenAnualFilaDto;
+import com.mx.uvas.watersystem.dto.ResumenAnualIngresoMesDto;
 import com.mx.uvas.watersystem.dto.ResumenAnualMesDto;
 import com.mx.uvas.watersystem.model.WaterEgresoEntity;
 import com.mx.uvas.watersystem.model.WaterReceiptPaymentEntity;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -63,6 +65,8 @@ public class ResumenAnualService implements IResumenAnualService {
         double egresosLuz = 0d;
         double egresosMantenimiento = 0d;
         double egresosPendientes = 0d;
+        // Lo que entró (efectivo + Recibos Caja) separado por concepto de cobro.
+        Map<String, Double> ingresosPorConcepto = new TreeMap<>();
 
         double egresos() {
             return egresosLuz + egresosMantenimiento;
@@ -102,7 +106,12 @@ public class ResumenAnualService implements IResumenAnualService {
                     acc.efectivo += monto;
                 } else if (tipoPagoId == TIPO_PAGO_CAJA) {
                     acc.recibosCaja += monto;
+                } else {
+                    continue;
                 }
+                String concepto = pago.getCatConcepto() != null && pago.getCatConcepto().getNombre() != null
+                        ? pago.getCatConcepto().getNombre().trim() : "Sin concepto";
+                acc.ingresosPorConcepto.merge(concepto, monto, Double::sum);
             }
 
             for (WaterEgresoEntity cabecera : waterEgresoRepository.findCabecerasActivas()) {
@@ -159,6 +168,8 @@ public class ResumenAnualService implements IResumenAnualService {
 
                 List<ResumenAnualMesDto> mesesDto = new ArrayList<>();
                 List<ResumenAnualCategoriaMesDto> categoriasDto = new ArrayList<>();
+                List<ResumenAnualIngresoMesDto> ingresosDto = new ArrayList<>();
+                Map<String, Double> totalPorConceptoAnio = new TreeMap<>();
 
                 for (Map.Entry<Integer, MesAcumulado> mesEntry : anioEntry.getValue().entrySet()) {
                     int mes = mesEntry.getKey();
@@ -185,6 +196,14 @@ public class ResumenAnualService implements IResumenAnualService {
                     catDto.setMantenimiento(acc.egresosMantenimiento);
                     categoriasDto.add(catDto);
 
+                    ResumenAnualIngresoMesDto ingDto = new ResumenAnualIngresoMesDto();
+                    ingDto.setMes(mes);
+                    ingDto.setMesNombre(mesNombre);
+                    ingDto.setMontos(acc.ingresosPorConcepto);
+                    ingDto.setTotal(acc.totalMes());
+                    ingresosDto.add(ingDto);
+                    acc.ingresosPorConcepto.forEach((c, m) -> totalPorConceptoAnio.merge(c, m, Double::sum));
+
                     totalRecibosCaja += acc.recibosCaja;
                     totalEfectivo += acc.efectivo;
                     totalEgresos += acc.egresos();
@@ -201,6 +220,11 @@ public class ResumenAnualService implements IResumenAnualService {
                 fila.setSaldoCaja(saldoCaja);
                 fila.setMeses(mesesDto);
                 fila.setCategorias(categoriasDto);
+                fila.setIngresosPorConcepto(ingresosDto);
+                fila.setConceptosIngreso(totalPorConceptoAnio.entrySet().stream()
+                        .sorted(Map.Entry.<String, Double>comparingByValue(Comparator.reverseOrder()))
+                        .map(Map.Entry::getKey)
+                        .toList());
                 filas.add(fila);
 
                 saldoAnterior = saldoCaja;

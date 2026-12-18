@@ -31,6 +31,13 @@ public class AdeudoLuzUsuarioDto implements Serializable {
     private String estatusComiteNombre;
     private List<Integer> periodosAdeudados;
     private String periodosAdeudadosTexto;
+    // Mismo desglose que periodosAdeudadosTexto pero numérico (año -> monto de
+    // luz adeudado, sin interés), para quien necesite los montos por año.
+    private Map<Integer, Double> luzPorAnio;
+    // Luz condonada por año (año -> monto): no es pago, ya viene descontada de luzPorAnio.
+    private Map<Integer, Double> luzCondonadaPorAnio;
+    // Años cuya cuota ya no es la anual de lista por un corte o una condonación.
+    private java.util.Set<Integer> aniosConAjuste;
     private Double adeudoTotal;
 
     // Meses transcurridos desde el último pago de Luz registrado (0 si

@@ -1,0 +1,58 @@
+<div style="padding:16px;max-width:1100px">
+  <button mat-stroked-button color="primary" (click)="volver()"><mat-icon>arrow_back</mat-icon> Volver a Locales</button>
+
+  <p *ngIf="cargando" style="margin-top:16px">Cargando...</p>
+  <p *ngIf="!cargando && !negocio" style="margin-top:16px;color:#c62828">No se encontró el local (puede estar dado de baja).</p>
+
+  <ng-container *ngIf="negocio as n">
+    <div [style.background]="estado.fondo" style="margin:14px 0;padding:14px 18px;border-radius:10px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+      <mat-icon style="color:#6a1b9a;transform:scale(1.4)">storefront</mat-icon>
+      <div style="flex:1 1 260px">
+        <div style="font-size:1.4em;font-weight:bold">{{ n.nombre }}</div>
+        <div>{{ n.casaId ? (n.calleNombre + ' #' + n.casaTexto) : 'Sin casa' }} · {{ n.giroNombre }}<span *ngIf="n.cuota?.grupoNombre"> · Grupo {{ n.cuota?.grupoNombre }}</span></div>
+      </div>
+      <span [style.color]="estado.color" style="font-weight:bold;font-size:1.1em">{{ estado.texto }}</span>
+      <button mat-flat-button color="primary" (click)="editar()"><mat-icon>edit</mat-icon> Editar</button>
+      <button mat-stroked-button color="warn" (click)="baja()"><mat-icon>delete</mat-icon> Dar de baja</button>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">
+      <mat-card><mat-card-content>
+        <h3 style="margin-top:0">Cuota</h3>
+        <div style="font-size:1.3em"><strong>{{ n.cuota?.sinServicio ? 'Sin servicio' : (n.cuota?.nivelEspecial ? 'Especial' : 'Nivel ' + n.cuota?.nivelNombre) }}</strong></div>
+        <div *ngIf="n.cuota?.mensual != null"><strong>${{ n.cuota?.mensual | number:'1.0-2' }}</strong> mensual · <strong>${{ n.cuota?.anual | number:'1.0-2' }}</strong> anual</div>
+        <div *ngIf="n.cuota?.apoyoAplicado" style="color:#2e7d32;margin-top:6px">Con apoyo de un nivel menos (negocio del mismo usuario).</div>
+        <div *ngIf="n.cuota?.cuotaEspecial" style="color:#e65100;margin-top:6px">Cuota especial: {{ n.motivoAjuste }}</div>
+        <div *ngIf="n.cuota?.apoyoAplicado" style="margin-top:10px;opacity:.8;font-size:.9em">
+          Sin el apoyo pagaría Nivel {{ n.cuota?.nivelSinApoyoNombre }} (${{ n.cuota?.mensualSinApoyo | number:'1.0-2' }}/mes); retirarlo se decide en cobranza.
+        </div>
+      </mat-card-content></mat-card>
+
+      <mat-card><mat-card-content>
+        <h3 style="margin-top:0">Datos del local</h3>
+        <div><strong>Dónde se vende:</strong> {{ n.tieneLocal === true ? 'Local en la calle' : (n.tieneLocal === false ? 'Desde la misma casa' : '—') }}</div>
+        <div><strong>Uso de agua:</strong> {{ textoUso(n.usoAgua) }}</div>
+        <div><strong>Ocupación:</strong> {{ n.tipoOcupacion === 'RENTADO' ? 'Rentado' : 'Del mismo usuario' }}</div>
+        <div *ngIf="n.abreDiario != null"><strong>Abre diario:</strong> {{ n.abreDiario ? 'Sí' : 'No' }}</div>
+        <div *ngIf="n.tamano"><strong>Tamaño:</strong> {{ n.tamano === 'CHICO' ? 'Chico' : 'Grande' }}</div>
+      </mat-card-content></mat-card>
+
+      <mat-card><mat-card-content>
+        <h3 style="margin-top:0">Casa y responsable</h3>
+        <div><strong>Casa:</strong> {{ n.casaId ? (n.calleNombre + ' #' + n.casaTexto) : 'Sin casa (local independiente)' }}</div>
+        <button *ngIf="n.casaId" mat-stroked-button color="primary" style="margin:4px 0 10px" (click)="verCasa()"><mat-icon>house</mat-icon> Abrir la casa</button>
+        <div><strong>Responsable:</strong> {{ n.usuarioNombre || 'Sin usuario asignado' }}<span *ngIf="n.usuarioNo"> · Usuario #{{ n.usuarioNo }}</span></div>
+        <button *ngIf="n.aguaUsuarioId" mat-stroked-button color="primary" style="margin-top:4px" (click)="verResponsable()"><mat-icon>open_in_new</mat-icon> Ficha y pagos del responsable</button>
+        <div *ngIf="!n.aguaUsuarioId" style="opacity:.75;margin-top:4px">Edita el local para ligar al usuario y saber si debe.</div>
+      </mat-card-content></mat-card>
+    </div>
+
+    <mat-card style="margin-top:16px"><mat-card-content>
+      <h3 style="margin-top:0">Ubicación <small style="font-weight:normal;opacity:.7">{{ enCasa ? '(en la casa)' : '(punto propio del local)' }}</small></h3>
+      <google-map *ngIf="punto" height="320px" width="100%" [center]="center" [zoom]="19" [options]="{ mapTypeId: 'hybrid' }">
+        <map-marker [position]="punto"></map-marker>
+      </google-map>
+      <p *ngIf="!punto" style="opacity:.7">La casa todavía no tiene ubicación en el mapa.</p>
+    </mat-card-content></mat-card>
+  </ng-container>
+</div>

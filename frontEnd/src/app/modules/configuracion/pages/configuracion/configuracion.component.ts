@@ -2,7 +2,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import Swal from 'sweetalert2';
 import { ConfiguracionService } from '../../../shared/services/configuracion.service';
-import { CLAVE_BLOQUEADO, CLAVE_NOMBRE_COMITE, ConfiguracionModel } from '../../../shared/models/Configuracion.model';
+import { CLAVE_BLOQUEADO, CLAVE_NOMBRE_COMITE, CLAVE_TELEFONO_COMITE, ConfiguracionModel } from '../../../shared/models/Configuracion.model';
 
 @Component({
   selector: 'app-configuracion',
@@ -18,6 +18,8 @@ export class ConfiguracionComponent implements OnInit {
   guardandoNombreComite = false;
 
   nombreComite = '';
+  telefonoComite = '';
+  guardandoTelefono = false;
   bloqueado = false;
 
   ngOnInit(): void {
@@ -30,6 +32,7 @@ export class ConfiguracionComponent implements OnInit {
       next: (resp: any) => {
         const lista: ConfiguracionModel[] = resp?.data ?? [];
         this.nombreComite = lista.find(c => c.clave === CLAVE_NOMBRE_COMITE)?.valor ?? 'Los Lopez';
+        this.telefonoComite = lista.find(c => c.clave === CLAVE_TELEFONO_COMITE)?.valor ?? '';
         this.bloqueado = (lista.find(c => c.clave === CLAVE_BLOQUEADO)?.valor ?? 'false') === 'true';
         this.cargando = false;
       },
@@ -60,6 +63,27 @@ export class ConfiguracionComponent implements OnInit {
         console.error(e);
         this.guardandoNombreComite = false;
         this.openSnackBar(e?.error?.metadata?.detail || 'No se pudo guardar el nombre del comité', 'Error');
+      }
+    });
+  }
+
+  // Se puede dejar vacío: el ticket simplemente sale sin esa línea. Si queda
+  // vacío se guarda un espacio (el ticket lo recorta) para no mandar un valor vacío.
+  guardarTelefonoComite(): void {
+    this.guardandoTelefono = true;
+    this.configuracionService.updateByClave(
+      CLAVE_TELEFONO_COMITE,
+      this.telefonoComite.trim() || ' ',
+      'Teléfono o contacto del comité que se imprime en el encabezado del ticket de recibo'
+    ).subscribe({
+      next: () => {
+        this.guardandoTelefono = false;
+        this.openSnackBar('Contacto del comité guardado', 'Éxito');
+      },
+      error: (e) => {
+        console.error(e);
+        this.guardandoTelefono = false;
+        this.openSnackBar(e?.error?.metadata?.detail || 'No se pudo guardar el contacto del comité', 'Error');
       }
     });
   }

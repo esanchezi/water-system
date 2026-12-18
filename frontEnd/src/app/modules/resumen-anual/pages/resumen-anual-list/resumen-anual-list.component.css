@@ -49,3 +49,16 @@
   border-top: 2px solid rgba(0, 0, 0, 0.15);
   border-bottom: none;
 }
+
+.tabla-ingresos {
+  margin-top: 20px;
+}
+
+.scroll-x {
+  overflow-x: auto;
+}
+
+.tabla-ingresos .tabla-detalle th,
+.tabla-ingresos .tabla-detalle td {
+  white-space: nowrap;
+}

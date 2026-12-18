@@ -103,6 +103,18 @@ public class WaterReceiptService implements IWaterReceiptService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Integer siguienteFolio() {
+        // Los folios del sistema empiezan en 100,001: los de talonario impresos
+        // son números menores a 100,000 (van en ~7,900), así nunca se cruzan.
+        Integer max = waterReceiptRepository.maxFolioEnRango(PRIMER_FOLIO_SISTEMA, TOPE_FOLIO_SISTEMA);
+        return max != null ? max + 1 : PRIMER_FOLIO_SISTEMA;
+    }
+
+    private static final int PRIMER_FOLIO_SISTEMA = 100_001;
+    private static final int TOPE_FOLIO_SISTEMA = 9_999_999;
+
+    @Override
     public WaterReceiptDto create(WaterReceiptDto request) {
         WaterUserEntity user = waterHelper.getWaterUser(request.getWaterUser().getNoUsuario());
         CatalogOptionsEntity concepto = waterHelper.getCatalogOptionOrThrow(request.getConceptoId());

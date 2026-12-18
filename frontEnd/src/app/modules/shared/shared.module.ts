@@ -10,6 +10,11 @@ import { UserUsoComponent } from './components/user-uso/user-uso.component';
 import { UserChargesComponent } from './components/user-charges/user-charges.component';
 import { AvisoAdeudoAtencionDialogComponent } from './components/aviso-adeudo-atencion-dialog/aviso-adeudo-atencion-dialog.component';
 import { UserRevisionComponent } from './components/user-revision/user-revision.component';
+import { SelectorTarjetasComponent } from './components/selector-tarjetas/selector-tarjetas.component';
+import { LocalLigadoComponent } from './components/local-ligado/local-ligado.component';
+import { ReciboTicketComponent } from './components/recibo-ticket/recibo-ticket.component';
+import { UserAjustesLuzComponent } from './components/user-ajustes-luz/user-ajustes-luz.component';
+import { SelectBuscableComponent } from './components/select-buscable/select-buscable.component';
 
 @NgModule({
   declarations: [
@@ -18,7 +23,12 @@ import { UserRevisionComponent } from './components/user-revision/user-revision.
     UserUsoComponent,
     UserChargesComponent,
     AvisoAdeudoAtencionDialogComponent,
-    UserRevisionComponent
+    UserRevisionComponent,
+    SelectorTarjetasComponent,
+    LocalLigadoComponent,
+    ReciboTicketComponent,
+    SelectBuscableComponent,
+    UserAjustesLuzComponent
   ],
   imports: [
     CommonModule,
@@ -34,7 +44,12 @@ import { UserRevisionComponent } from './components/user-revision/user-revision.
     UserUsoComponent,
     UserChargesComponent,
     AvisoAdeudoAtencionDialogComponent,
-    UserRevisionComponent
+    UserRevisionComponent,
+    SelectorTarjetasComponent,
+    LocalLigadoComponent,
+    ReciboTicketComponent,
+    SelectBuscableComponent,
+    UserAjustesLuzComponent
   ]
 })
 export class SharedModule { }

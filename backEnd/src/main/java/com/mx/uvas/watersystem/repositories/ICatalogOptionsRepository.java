@@ -15,4 +15,7 @@ public interface ICatalogOptionsRepository extends JpaRepository<CatalogOptionsE
     // tener que conocer de antemano su ID (ver
     // AvisoAdeudoService.crearCargoAviso()).
     Optional<CatalogOptionsEntity> findByCatalog_ClaveAndNombreAndEstatus(String catalogoClave, String nombre, Integer estatus);
+
+    // Primera opcion activa con ese nombre en cualquier catalogo (ej. el uso "Negocio").
+    Optional<CatalogOptionsEntity> findFirstByNombreIgnoreCaseAndEstatus(String nombre, Integer estatus);
 }

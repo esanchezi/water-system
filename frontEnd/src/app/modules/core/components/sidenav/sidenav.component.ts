@@ -48,6 +48,7 @@ export class SidenavComponent implements OnInit {
         { name: 'Home', route: 'home', icon: 'home' },
         { name: 'Red de distribución', route: 'waterValves', icon: 'location_on' },
         { name: 'Casas', route: 'houseList', icon: 'house' },
+        { name: 'Locales y negocios', route: 'negocioList', icon: 'storefront' },
         { name: 'Grupos', route: 'groupList', icon: 'groups' },
         { name: 'Preregistro', route: 'preregistroList', icon: 'how_to_reg' },
         { name: 'Personas', route: 'personList', icon: 'person' },
@@ -62,6 +63,8 @@ export class SidenavComponent implements OnInit {
         { name: 'Revisión de recibos', route: 'reciboRevision', icon: 'fact_check' },
         { name: 'Convenios', route: 'convenioList', icon: 'handshake' },
         { name: 'Cuotas', route: 'cuotaList', icon: 'request_quote' },
+        { name: 'Apertura de año', route: 'cuotaAnio', icon: 'event_repeat' },
+        { name: 'Cuota de negocios', route: 'negocioReglas', icon: 'storefront' },
         { name: 'Deudores', route: 'deudorList', icon: 'money_off' },
         { name: 'Valores generales', route: 'valorGeneral', icon: 'price_change' },
       ]
