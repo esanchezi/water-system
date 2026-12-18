@@ -1,0 +1,76 @@
+<mat-tab-group class="tabs-pro" [(selectedIndex)]="pestana" animationDuration="0ms" mat-stretch-tabs="false">
+<mat-tab>
+<ng-template mat-tab-label><span class="tab-label"><mat-icon>storefront</mat-icon>Lista</span></ng-template>
+<div style="padding:16px">
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    <h2 style="display:flex;align-items:center;gap:8px;margin:0"><mat-icon style="color:#6a1b9a">storefront</mat-icon> Locales y negocios</h2>
+    <button mat-flat-button style="margin-left:auto;background:#6a1b9a;color:#fff" (click)="nuevoSinCasa()"><mat-icon>add_business</mat-icon> Nuevo local sin casa</button>
+  </div>
+
+  <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:340px">
+      <mat-label>Buscar (local, responsable, calle, giro)</mat-label>
+      <input matInput [(ngModel)]="busqueda" (ngModelChange)="filtrar()" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:200px">
+      <mat-label>Grupo</mat-label>
+      <mat-select [(ngModel)]="grupo" (selectionChange)="filtrar()">
+        <mat-option value="">Todos</mat-option>
+        <mat-option *ngFor="let g of grupos" [value]="g">{{ g }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:200px">
+      <mat-label>Sección</mat-label>
+      <mat-select [value]="seccionSel" (selectionChange)="cambiaSeccion($event.value)">
+        <mat-option [value]="null">Todas</mat-option>
+        <mat-option *ngFor="let s of secciones" [value]="s.catalogoOpcionesId">{{ s.nombre }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:200px">
+      <mat-label>Calle</mat-label>
+      <mat-select [(ngModel)]="calleSel" (selectionChange)="filtrar()">
+        <mat-option [value]="null">Todas</mat-option>
+        <mat-option *ngFor="let c of callesDeSeccion" [value]="c.catalogoOpcionesId">{{ c.nombre }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <button mat-stroked-button (click)="limpiarUbicacion()" [disabled]="seccionSel == null && calleSel == null"><mat-icon>filter_alt_off</mat-icon> Limpiar</button>
+    <mat-button-toggle-group [(ngModel)]="estado" (change)="filtrar()">
+      <mat-button-toggle value="">Todos ({{ todos.length }})</mat-button-toggle>
+      <mat-button-toggle value="DEBE">Deben ({{ cuenta('DEBE') }})</mat-button-toggle>
+      <mat-button-toggle value="AL_CORRIENTE">Al corriente ({{ cuenta('AL_CORRIENTE') }})</mat-button-toggle>
+      <mat-button-toggle value="SIN_USUARIO">Sin usuario ({{ cuenta('SIN_USUARIO') }})</mat-button-toggle>
+      <mat-button-toggle value="NO_APLICA">No aplica pago ({{ cuenta('NO_APLICA') }})</mat-button-toggle>
+    </mat-button-toggle-group>
+  </div>
+  <p style="opacity:.7;margin:4px 0 12px">Un local que está en una casa se agrega desde la casa o el mapa (<strong>Agregar negocio</strong>); uno que no tiene casa, con <strong>Nuevo local sin casa</strong>.</p>
+
+  <p *ngIf="cargando">Cargando...</p>
+  <p *ngIf="!cargando && !filtrados.length" style="opacity:.7">No hay locales con esos filtros.</p>
+
+  <table *ngIf="filtrados.length" style="width:100%;border-collapse:collapse">
+    <tr style="text-align:left;border-bottom:2px solid #6a1b9a">
+      <th style="padding:8px">Local</th><th style="padding:8px">Casa</th><th style="padding:8px">Giro</th>
+      <th style="padding:8px">Responsable</th><th style="padding:8px">Cuota</th><th style="padding:8px">Estado</th><th></th>
+    </tr>
+    <tr *ngFor="let n of filtrados" (click)="abrir(n)" [style.background]="estadoVista(n).fila" style="cursor:pointer;border-bottom:1px solid #0002">
+      <td style="padding:8px"><strong>{{ n.nombre }}</strong></td>
+      <td style="padding:8px"><ng-container *ngIf="n.casaId; else sinCasaTxt">{{ n.calleNombre }} #{{ n.casaTexto }}</ng-container><ng-template #sinCasaTxt><span style="opacity:.7">Sin casa</span></ng-template></td>
+      <td style="padding:8px">{{ n.giroNombre }}<div style="font-size:.8em;opacity:.7">{{ n.cuota?.grupoNombre }}</div></td>
+      <td style="padding:8px">{{ n.usuarioNombre || '—' }}<div *ngIf="n.usuarioNo" style="font-size:.8em;opacity:.7">Usuario #{{ n.usuarioNo }}</div></td>
+      <td style="padding:8px">{{ nivelTexto(n) }}<span *ngIf="n.cuota?.mensual != null"> · ${{ n.cuota?.mensual | number:'1.0-2' }}/mes</span></td>
+      <td style="padding:8px"><span [style.background]="estadoVista(n).fondo" [style.color]="estadoVista(n).color" style="border-radius:12px;padding:2px 12px;font-weight:bold;white-space:nowrap">{{ estadoVista(n).texto }}</span></td>
+      <td style="padding:8px;white-space:nowrap">
+        <button mat-icon-button (click)="editar(n, $event)" title="Editar"><mat-icon>edit</mat-icon></button>
+        <button mat-icon-button color="warn" (click)="baja(n, $event)" title="Dar de baja"><mat-icon>delete</mat-icon></button>
+      </td>
+    </tr>
+  </table>
+</div>
+</mat-tab>
+<mat-tab>
+<ng-template mat-tab-label><span class="tab-label"><mat-icon>map</mat-icon>Mapa</span></ng-template>
+<ng-template matTabContent>
+  <app-house-map filtroInicial="NEGOCIOS" (verCasa)="abrirCasa($event)" (casaCreada)="cargar()"></app-house-map>
+</ng-template>
+</mat-tab>
+</mat-tab-group>

@@ -1,0 +1,9 @@
+<mat-form-field appearance="outline" [style.min-width]="ancho">
+  <mat-label>{{ label }}</mat-label>
+  <input matInput type="text" [formControl]="texto" [matAutocomplete]="lista"
+         placeholder="Escribe para buscar" (focus)="seleccionarTodo($event)" (blur)="alSalir()">
+  <mat-autocomplete #lista="matAutocomplete" (optionSelected)="elegir($event.option.value)">
+    <mat-option *ngIf="sinEspecificar" [value]="null">{{ sinEspecificar }}</mat-option>
+    <mat-option *ngFor="let o of filtradas" [value]="o.valor">{{ o.etiqueta }}</mat-option>
+  </mat-autocomplete>
+</mat-form-field>

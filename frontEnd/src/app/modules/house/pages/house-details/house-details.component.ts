@@ -1,3 +1,4 @@
+import { OpcionBuscable } from 'src/app/modules/shared/components/select-buscable/select-buscable.component';
 import { Component, EventEmitter, NgZone, inject, Input, OnChanges, OnInit, Output, SimpleChanges, ViewChild } from '@angular/core';
 import { GoogleMap } from '@angular/google-maps';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -17,6 +18,8 @@ import { AvisoResponsablePagoModel } from 'src/app/modules/shared/models/AvisoRe
 import { debounceTime, distinctUntilChanged, of, switchMap } from 'rxjs';
 import { CasaFotoModel, CasaFotoService } from 'src/app/modules/shared/services/casa-foto.service';
 import Swal from 'sweetalert2';
+import { NegocioModel, NegocioService } from 'src/app/modules/shared/services/negocio.service';
+import { NegocioNuevoComponent } from '../../components/negocio-nuevo/negocio-nuevo.component';
 
 interface UserSearchResult {
   aguaUsuarioId: number;
@@ -153,6 +156,7 @@ export class HouseDetailsComponent implements OnInit, OnChanges {
     deudaObservaciones:  ['']
   });
   girosNegocio: CatalogOptionModel[] = [];
+  opcionesGiro: OpcionBuscable[] = [];
   motivosNoUsuario: CatalogOptionModel[] = [];
 
   readonly DEFAULT_COORDS: google.maps.LatLngLiteral = {
@@ -251,7 +255,10 @@ export class HouseDetailsComponent implements OnInit, OnChanges {
     });
 
     this.catalogService.getOptionsByClave('NEGOCIO').subscribe({
-      next: (opts) => this.girosNegocio = opts,
+      next: (opts) => {
+        this.girosNegocio = opts;
+        this.opcionesGiro = opts.map(g => ({ valor: g.catalogoOpcionesId, etiqueta: g.nombre }));
+      },
       error: (e: any) => console.error(e)
     });
     this.catalogService.getOptionsByClave('MOTIVO_NOUSUARIO').subscribe({
@@ -288,6 +295,7 @@ export class HouseDetailsComponent implements OnInit, OnChanges {
         const added = resp?.data?.[0];
         if (added) {
           this.listWaterUser = [...this.listWaterUser, added];
+          this.recalcularUsuariosVisibles();
         }
         this.limpiarBusquedaUsuario();
         Swal.fire({ icon: 'success', title: 'Usuario agregado', text: `Se asignó a ${user.nombreCompleto} a esta casa.`, confirmButtonText: 'Aceptar' });
@@ -428,8 +436,107 @@ export class HouseDetailsComponent implements OnInit, OnChanges {
     this.recentrarMapa();
   }
 
+  // ---- Negocios de la casa ----
+  private readonly negocioService = inject(NegocioService);
+  negocios: NegocioModel[] = [];
+  // Usuarios que se listan arriba: los que son responsables de un local se ven dentro de su local.
+  usuariosVisibles: WaterUserModel[] = [];
+
+  private recalcularUsuariosVisibles(): void {
+    const ligados = new Set(this.negocios.map(n => n.aguaUsuarioId).filter((x): x is number => !!x));
+    this.usuariosVisibles = this.listWaterUser.filter(u => !ligados.has(u.aguaUsuarioId));
+  }
+
+  usuarioDeNegocio(n: NegocioModel): any {
+    return n.aguaUsuarioId ? this.listWaterUser.find(u => u.aguaUsuarioId === n.aguaUsuarioId) : null;
+  }
+
+  esPrimerLocalDeUsuario(n: NegocioModel): boolean {
+    return this.negocios.find(x => x.aguaUsuarioId === n.aguaUsuarioId)?.negocioId === n.negocioId;
+  }
+
+  cargarNegocios(): void {
+    const id = this.waterHouse?.casaId;
+    if (!id) return;
+    this.negocioService.porCasa(id).subscribe({
+      next: (r: any) => { this.negocios = r?.data || []; this.recalcularUsuariosVisibles(); },
+      error: () => { this.negocios = []; this.recalcularUsuariosVisibles(); }
+    });
+  }
+
+  nombreUsuario(aguaUsuarioId?: number): string {
+    const u: any = this.listWaterUser.find(x => x.aguaUsuarioId === aguaUsuarioId);
+    if (!u) return `Usuario ${aguaUsuarioId}`;
+    return `N° ${u.noUsuario} - ${[u.person?.nombre, u.person?.nombre2, u.person?.app, u.person?.apm].filter(Boolean).join(' ')}`;
+  }
+
+  private abrirNegocio(negocioId?: number, usuario?: any): void {
+    if (!this.waterHouse?.casaId) return;
+    this.dialog.open(NegocioNuevoComponent, {
+      width: '720px', maxWidth: '95vw',
+      data: {
+        casaId: this.waterHouse.casaId,
+        casaTexto: `#${this.waterHouse.casaNo ?? ''}`,
+        lat: (this.waterHouse as any).lat, lng: (this.waterHouse as any).lng,
+        negocioId,
+        usuarioInicial: usuario ? { aguaUsuarioId: usuario.aguaUsuarioId, noUsuario: usuario.noUsuario, nombre: this.nombreCorto(usuario) } : undefined,
+        nombreInicial: usuario ? (usuario.alias || this.nombreCorto(usuario)) : undefined,
+        usuarios: this.listWaterUser.map((u: any) => ({
+          aguaUsuarioId: u.aguaUsuarioId, noUsuario: u.noUsuario,
+          nombre: [u.person?.nombre, u.person?.app].filter(Boolean).join(' ')
+        }))
+      }
+    }).afterClosed().subscribe(ok => { if (ok) this.cargarNegocios(); });
+  }
+
+  agregarNegocio(): void { this.abrirNegocio(); }
+
+  // Un usuario ya dado de alta que en realidad es un negocio: se abre el formulario con el usuario precargado.
+  convertirEnNegocio(user: any): void { this.abrirNegocio(undefined, user); }
+
+  private nombreCorto(u: any): string {
+    return [u.person?.nombre, u.person?.nombre2, u.person?.app, u.person?.apm].filter(Boolean).join(' ');
+  }
+
+  // Color de la fila del local, igual que los usuarios: rojo debe, verde al corriente, gris baja o sin usuario.
+  estadoNegocio(n: NegocioModel): { texto: string; color: string; fondo: string; fila: string } {
+    switch (n.estadoPago) {
+      case 'DEBE': return { texto: 'Adeudo $' + Number(n.adeudoResponsable || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), color: '#c62828', fondo: '#ffebee', fila: '#ffcdd2' };
+      case 'AL_CORRIENTE': return { texto: 'Al corriente', color: '#2e7d32', fondo: '#e8f5e9', fila: '#c8e6c9' };
+      case 'BAJA': return { texto: 'Baja', color: '#757575', fondo: '#eeeeee', fila: '#eeeeee' };
+      case 'NO_APLICA': return { texto: 'No aplica pago', color: '#616161', fondo: '#eeeeee', fila: '#eeeeee' };
+      default: return { texto: 'Sin usuario asignado', color: '#616161', fondo: '#eeeeee', fila: '#eeeeee' };
+    }
+  }
+
+  verDetalleNegocio(n: NegocioModel): void {
+    this.router.navigate(['dashboard/negocioDetails'], { queryParams: { id: n.negocioId } });
+  }
+
+  verResponsable(n: NegocioModel): void {
+    if (n.aguaUsuarioId) this.verUsuario({ aguaUsuarioId: n.aguaUsuarioId } as any);
+  }
+  editarNegocio(n: NegocioModel): void { this.abrirNegocio(n.negocioId); }
+
+  bajaNegocio(n: NegocioModel): void {
+    if (!n.negocioId) return;
+    Swal.fire({
+      icon: 'warning', title: 'Dar de baja el local',
+      text: 'Se quita su cuota por nivel. La casa y el usuario no se borran.',
+      showCancelButton: true, confirmButtonText: 'Dar de baja', cancelButtonText: 'Cancelar'
+    }).then(res => {
+      if (!res.isConfirmed) return;
+      this.negocioService.desactivar(n.negocioId!).subscribe({
+        next: () => this.cargarNegocios(),
+        error: () => Swal.fire({ icon: 'error', title: 'Error', text: 'No se pudo dar de baja el negocio.', confirmButtonText: 'Cerrar' })
+      });
+    });
+  }
+
   private inicializarUsuarios(): void {
     this.listWaterUser = this.waterHouse?.listWaterUser || [];
+    this.recalcularUsuariosVisibles();
+    this.cargarNegocios();
   }
 
   trackByUser(index: number, user: WaterUserModel): number {
@@ -459,6 +566,7 @@ export class HouseDetailsComponent implements OnInit, OnChanges {
       this.userService.unassignHouse(user.aguaUsuarioId).subscribe({
         next: () => {
           this.listWaterUser = this.listWaterUser.filter(u => u.aguaUsuarioId !== user.aguaUsuarioId);
+          this.recalcularUsuariosVisibles();
           Swal.fire({ icon: 'success', title: 'Usuario desvinculado', confirmButtonText: 'Aceptar' });
         },
         error: (e: any) => {

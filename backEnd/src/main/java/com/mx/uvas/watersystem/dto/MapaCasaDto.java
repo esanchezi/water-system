@@ -32,6 +32,10 @@ public class MapaCasaDto implements Serializable {
     private String tipo;
     // Tiene usuarios y ninguno tiene toma (casa o terreno sin toma real)
     private Boolean sinTomaTotal;
+    // Negocios con cuota registrada (agua_usuario_negocio) ligados a la casa.
+    private Integer negocios = 0;
+    // De esos, los que se ubican en la casa (sin punto propio en el mapa).
+    private Integer negociosEnCasa = 0;
     // Foto mas reciente de la casa (agua_casa_foto), si existe.
     private Integer fotoActualId;
     private java.time.LocalDate fotoActualFecha;

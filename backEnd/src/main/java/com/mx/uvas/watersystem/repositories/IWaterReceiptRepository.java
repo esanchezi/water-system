@@ -10,6 +10,12 @@ public interface IWaterReceiptRepository extends JpaRepository <WaterReceiptEnti
 
     WaterReceiptEntity findByNoFolio(Integer noFolio);
 
+    // Folio más alto dentro de un rango (incluye los cancelados, que también
+    // gastan folio) -- se usa para el consecutivo de los folios del sistema.
+    @Query("SELECT MAX(wr.noFolio) FROM WaterReceiptEntity wr WHERE wr.noFolio BETWEEN :desde AND :hasta")
+    Integer maxFolioEnRango(@org.springframework.data.repository.query.Param("desde") Integer desde,
+                            @org.springframework.data.repository.query.Param("hasta") Integer hasta);
+
     @Query("SELECT wr " +
             "FROM WaterReceiptEntity wr " +
             "LEFT JOIN wr.waterUser u " +

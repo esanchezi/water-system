@@ -22,4 +22,8 @@ public class ResumenAnualFilaDto implements Serializable {
     private Double saldoCaja;
     private List<ResumenAnualMesDto> meses;
     private List<ResumenAnualCategoriaMesDto> categorias;
+    // Ingresos del año por concepto: nombres de las columnas (los conceptos que
+    // tuvieron ingreso ese año, de mayor a menor) y el desglose de cada mes.
+    private List<String> conceptosIngreso;
+    private List<ResumenAnualIngresoMesDto> ingresosPorConcepto;
 }

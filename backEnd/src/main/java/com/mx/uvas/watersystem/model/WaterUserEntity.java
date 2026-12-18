@@ -26,6 +26,10 @@ public class WaterUserEntity implements Serializable {
     private Boolean habitaDomicilio;
     private Boolean tieneToma;
     private Boolean inmuebleRenta;
+    // Tercera respuesta de "¿Quién ocupa el inmueble?": sin habitar (ej. en
+    // construccion o vacio). Habita / es renta / sin habitar son excluyentes;
+    // con los tres en falso la pregunta simplemente no se ha contestado.
+    private Boolean inmuebleSinHabitar;
     // Si es negocio (en vez de domicilio habitacional) -- ayuda a entender
     // el uso del pozo/consumo. El giro (abarrotes, papelería, etc.) es
     // opcional y viene de catálogo, no está fijo en código, para no
@@ -36,6 +40,10 @@ public class WaterUserEntity implements Serializable {
     // aparte), y si ese local lo renta el mismo usuario -- ambos datos
     // ayudan a decidir la cuota (ver reglas de negocio en curso).
     private Boolean tieneLocal;
+    // Solo aplica con tieneLocal = true: el local es aparte pero esta DENTRO del
+    // domicilio donde vive el usuario ("Local en la casa"). Sirve para que un
+    // usuario que habita ahi pueda ligarse a un local (si no, habitar bloquea).
+    private Boolean localEnDomicilio;
     private Boolean localRentadoPorUsuario;
 
     // Clasificación para la calculadora de cuota SUGERIDA (ver

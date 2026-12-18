@@ -147,9 +147,10 @@ public class WaterUserService implements IWaterUserService {
         user.setHabitaDomicilio(dto.getHabitaDomicilio());
         user.setTieneToma(dto.getTieneToma());
         user.setInmuebleRenta(dto.getInmuebleRenta());
-        user.setInmuebleRenta(dto.getInmuebleRenta());
+        user.setInmuebleSinHabitar(dto.getInmuebleSinHabitar());
         user.setEsNegocio(dto.getEsNegocio());
         user.setTieneLocal(dto.getTieneLocal());
+        user.setLocalEnDomicilio(Boolean.TRUE.equals(dto.getTieneLocal()) && Boolean.TRUE.equals(dto.getLocalEnDomicilio()));
         user.setLocalRentadoPorUsuario(dto.getLocalRentadoPorUsuario());
         user.setEsTiendaAbarrotes(dto.getEsTiendaAbarrotes());
         user.setNegocioAtendidoPorUsuario(dto.getNegocioAtendidoPorUsuario());
@@ -271,8 +272,10 @@ public class WaterUserService implements IWaterUserService {
         user.setTieneToma(dto.getTieneToma());
         user.setHabitaDomicilio(dto.getHabitaDomicilio());
         user.setInmuebleRenta(dto.getInmuebleRenta());
+        user.setInmuebleSinHabitar(dto.getInmuebleSinHabitar());
         user.setEsNegocio(dto.getEsNegocio());
         user.setTieneLocal(dto.getTieneLocal());
+        user.setLocalEnDomicilio(Boolean.TRUE.equals(dto.getTieneLocal()) && Boolean.TRUE.equals(dto.getLocalEnDomicilio()));
         user.setLocalRentadoPorUsuario(dto.getLocalRentadoPorUsuario());
 
         user.setEstatusToma(dto.getEstatusTomaId() != null
@@ -399,10 +402,12 @@ public class WaterUserService implements IWaterUserService {
                         ? catalogOptionsRepository.findById(request.getEstatusComiteId()).orElse(null) : null)
                 .noUsuario(request.getNoUsuario())
                 .habitaDomicilio(request.getHabitaDomicilio())
+                .inmuebleSinHabitar(request.getInmuebleSinHabitar())
                 .tieneToma(request.getTieneToma())
                 .esNegocio(request.getEsNegocio())
                 .giroNegocio(giroNegocio)
                 .tieneLocal(request.getTieneLocal())
+                .localEnDomicilio(Boolean.TRUE.equals(request.getTieneLocal()) && Boolean.TRUE.equals(request.getLocalEnDomicilio()))
                 .localRentadoPorUsuario(request.getLocalRentadoPorUsuario())
                 .tipoUsuario(tipoUsuario)
                 .esTiendaAbarrotes(request.getEsTiendaAbarrotes())

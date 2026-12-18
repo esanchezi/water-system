@@ -1,3 +1,11 @@
+<div *ngIf="cuotasSinMonto > 0" style="margin:12px;padding:14px 16px;border-radius:10px;background:#fff3e0;border-left:6px solid #ef6c00;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    <mat-icon style="color:#ef6c00">event_repeat</mat-icon>
+    <div>
+        <strong>Apertura de {{ anioActual }}:</strong> {{ cuotasSinMonto }} cuota(s) en uso todavía no tienen monto del año
+        y no generan adeudo. ¿Se mantienen las cuotas o cambian?
+    </div>
+    <button mat-flat-button color="primary" style="margin-left:auto" (click)="irAperturaAnio()">Revisar cuotas</button>
+</div>
 <div class="grafico">
     <p>Bienvenidos</p>
     <div class="chartContainer">

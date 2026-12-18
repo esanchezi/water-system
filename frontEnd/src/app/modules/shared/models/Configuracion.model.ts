@@ -11,3 +11,5 @@ export interface ConfiguracionModel {
 // Llaves conocidas. La tabla admite más sin necesitar cambios de esquema.
 export const CLAVE_NOMBRE_COMITE = 'NOMBRE_COMITE';
 export const CLAVE_BLOQUEADO = 'BLOQUEADO';
+// Teléfono / contacto del comité: se imprime en el encabezado del ticket de recibo.
+export const CLAVE_TELEFONO_COMITE = 'TELEFONO_COMITE';

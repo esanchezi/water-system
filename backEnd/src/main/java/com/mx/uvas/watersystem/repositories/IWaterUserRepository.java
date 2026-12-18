@@ -20,6 +20,11 @@ public interface IWaterUserRepository extends JpaRepository<WaterUserEntity,Inte
 
     // Último número de usuario "normal" (los 10000 en adelante son especiales
     // y no cuentan para el consecutivo).
+    // Cuantos usuarios vigentes usan cada cuota (apertura de ano: que cuotas se ocupan).
+    @Query("SELECT wu.fee.cuotaId, COUNT(wu) FROM WaterUserEntity wu " +
+            "WHERE wu.estatus = 1 AND wu.fee IS NOT NULL GROUP BY wu.fee.cuotaId")
+    List<Object[]> contarUsuariosPorCuota();
+
     @Query("SELECT MAX(wu.noUsuario) FROM WaterUserEntity wu WHERE wu.noUsuario < 10000")
     Integer findMaxNoUsuarioRegular();
 
@@ -49,12 +54,12 @@ public interface IWaterUserRepository extends JpaRepository<WaterUserEntity,Inte
     List<WaterUserBasicDto> getListUsers();
 
     @Query("SELECT new com.mx.uvas.watersystem.dto.WaterUserDetailsDto(" +
-            "wu.aguaUsuarioId, wu.noUsuario, wu.alias, wu.habitaDomicilio, wu.tieneToma, wu.inmuebleRenta, wu.fee.cuotaId, " +
+            "wu.aguaUsuarioId, wu.noUsuario, wu.alias, wu.habitaDomicilio, wu.tieneToma, wu.inmuebleRenta, wu.inmuebleSinHabitar, wu.fee.cuotaId, " +
             "wu.frecuenciaPago.catalogoOpcionesId, wu.estatusPago.catalogoOpcionesId,wu.estatusComite.catalogoOpcionesId," +
             "wu.estatusToma.catalogoOpcionesId," +
             "p.personaId, p.nombre, COALESCE(p.nombre2,''), p.app, COALESCE(p.apm,''), " +
             "a.direccionId,a.catSeccion.catalogoOpcionesId, a.calle, a.numero, a.referencia, a.entrecalle1, a.entrecalle2, a.catSeccion.nombre, " +
-            "h.nombre,h.casaId, wu.esNegocio, gn.catalogoOpcionesId, gn.nombre, wu.tieneLocal, wu.localRentadoPorUsuario, " +
+            "h.nombre,h.casaId, wu.esNegocio, gn.catalogoOpcionesId, gn.nombre, wu.tieneLocal, wu.localEnDomicilio, wu.localRentadoPorUsuario, " +
             "tu.catalogoOpcionesId, tu.nombre, wu.esTiendaAbarrotes, wu.negocioAtendidoPorUsuario, wu.negocioGrande) " +
             "FROM WaterUserEntity wu " +
             "JOIN wu.person p " +

@@ -44,6 +44,12 @@ public class WaterReceiptController {
         return waterReceiptService.findByNoFolioExacto(folio);
     }
 
+    // Siguiente folio consecutivo para un recibo nuevo: { "siguienteFolio": 1234 }.
+    @GetMapping("/siguienteFolio")
+    public ResponseEntity<java.util.Map<String, Integer>> siguienteFolio() {
+        return ResponseEntity.ok(java.util.Map.of("siguienteFolio", waterReceiptService.siguienteFolio()));
+    }
+
     @PostMapping("/")
     public ResponseEntity<WaterReceiptDto> post (@RequestBody WaterReceiptDto request){
         return ResponseEntity.ok(waterReceiptService.create(request));

@@ -1,0 +1,46 @@
+<div style="padding:16px;max-width:1000px">
+  <h2>Cuota de negocios: niveles y reglas</h2>
+
+  <h3>Montos por nivel</h3>
+  <p style="opacity:.7;margin-top:0">Solo el monto mensual; el anual es mensual × 12. El nivel Especial se fija por acuerdo de asamblea en cada negocio.</p>
+  <table style="border-collapse:collapse;margin-bottom:24px">
+    <tr style="text-align:left"><th style="padding:6px 12px">Nivel</th><th style="padding:6px 12px">Mensual</th><th style="padding:6px 12px">Anual</th><th></th></tr>
+    <tr *ngFor="let n of niveles" style="border-top:1px solid #0002">
+      <td style="padding:6px 12px">{{ etiquetaNivel(n.nivel) }}</td>
+      <td style="padding:6px 12px">
+        <ng-container *ngIf="n.orden != null; else porAcuerdo">
+          $ <input type="number" min="0" [(ngModel)]="n.montoMensual" style="width:90px;padding:4px" />
+        </ng-container>
+        <ng-template #porAcuerdo>Por acuerdo</ng-template>
+      </td>
+      <td style="padding:6px 12px">{{ n.montoMensual != null ? ('$' + (n.montoMensual * 12 | number:'1.0-2')) : '—' }}</td>
+      <td><button mat-button color="primary" *ngIf="n.orden != null" (click)="guardarMonto(n)">Guardar</button></td>
+    </tr>
+  </table>
+
+  <h3>Reglas</h3>
+  <p style="opacity:.7;margin-top:0">Nivel que corresponde según el grupo del giro. Si el negocio es del mismo usuario y está al corriente se usa la columna "Del usuario"; si es rentado o tiene adeudo, "Rentado".</p>
+  <table style="border-collapse:collapse" *ngIf="!cargando">
+    <tr style="text-align:left">
+      <th style="padding:6px 12px">Grupo</th><th style="padding:6px 12px">Frecuencia</th><th style="padding:6px 12px">Tamaño</th>
+      <th style="padding:6px 12px">Rentado</th><th style="padding:6px 12px">Del usuario</th>
+    </tr>
+    <tr *ngFor="let r of reglas" style="border-top:1px solid #0002">
+      <td style="padding:6px 12px"><strong>{{ r.grupo?.nombre }}</strong></td>
+      <td style="padding:6px 12px">{{ frecuenciaTexto(r.frecuencia) }}</td>
+      <td style="padding:6px 12px">{{ tamanoTexto(r.tamano) }}</td>
+      <td style="padding:6px 12px">
+        <select [ngModel]="r.nivelRentado?.catalogoOpcionesId" (ngModelChange)="cambiarRegla(r, 'nivelRentado', $event)" style="padding:4px">
+          <option *ngFor="let n of niveles" [ngValue]="n.nivel.catalogoOpcionesId">{{ etiquetaNivel(n.nivel) }}</option>
+        </select>
+      </td>
+      <td style="padding:6px 12px">
+        <select [ngModel]="r.nivelUsuario?.catalogoOpcionesId" (ngModelChange)="cambiarRegla(r, 'nivelUsuario', $event)" style="padding:4px">
+          <option *ngFor="let n of niveles" [ngValue]="n.nivel.catalogoOpcionesId">{{ etiquetaNivel(n.nivel) }}</option>
+        </select>
+      </td>
+    </tr>
+  </table>
+  <p *ngIf="!cargando && !reglas.length" style="color:#c62828">No hay reglas. Ejecuta el script db/migrations/V001__negocios_cuota_niveles.sql.</p>
+  <p style="opacity:.7;margin-top:16px">Para agregar giros y elegir su grupo usa Catálogos → NEGOCIO (campo grupo / zona).</p>
+</div>

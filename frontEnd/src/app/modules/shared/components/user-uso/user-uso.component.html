@@ -1,16 +1,32 @@
 <form [formGroup]="form">
-    <div fxLayout="row wrap" fxLayoutGap="24px" fxLayoutAlign="start stretch">
-        <mat-form-field appearance="outline" fxFlex="45%">
-            <mat-label>Estatus toma</mat-label>
-            <mat-select formControlName="fkEstatusTomaId">
-                <mat-option *ngFor="let cat of estatusToma" [value]="cat.catalogoOpcionesId">
-                    {{ cat.nombre }}
-                </mat-option>
-            </mat-select>
-        </mat-form-field>
+    <!-- Fila 1: toma | quién ocupa | para qué se usa el agua. Las columnas se acomodan
+         solas según el ancho (3 en pantalla grande, 2 en tablet, 1 en celular). -->
+    <div class="uso-fila">
+        <div class="uso-col">
+            <div class="uso-titulo" style="margin-top:4px">¿Tiene toma?</div>
+            <app-selector-tarjetas [opciones]="opcionesToma" [valor]="!!form.value.tieneToma"
+                                   (valorChange)="elegirToma($event)"></app-selector-tarjetas>
+            <mat-form-field appearance="outline" style="min-width:280px;margin-top:12px">
+                <mat-label>Estatus de la toma</mat-label>
+                <mat-select formControlName="fkEstatusTomaId">
+                    <mat-option *ngFor="let cat of estatusToma" [value]="cat.catalogoOpcionesId">
+                        {{ cat.nombre }}
+                    </mat-option>
+                </mat-select>
+            </mat-form-field>
+        </div>
 
-        <div fxLayout="row" fxLayoutAlign="start center">
-            <mat-checkbox color="primary" formControlName="tieneToma">Tiene toma</mat-checkbox>
+        <!-- Quién ocupa el inmueble (excluyentes) -->
+        <div class="uso-col" *ngIf="!tomaSinConexion">
+            <div class="uso-titulo" style="margin-top:4px">¿Quién ocupa el inmueble?</div>
+            <app-selector-tarjetas [opciones]="opcionesOcupacion" [valor]="ocupacion" [permiteQuitar]="true"
+                                   (valorChange)="elegirOcupacion($event)"></app-selector-tarjetas>
+        </div>
+
+        <div class="uso-col" *ngIf="!tomaSinConexion">
+            <div class="uso-titulo" style="margin-top:4px">¿Para qué se usa el agua?</div>
+            <app-selector-tarjetas [opciones]="opcionesUso" [valor]="form.value.esNegocio"
+                                   (valorChange)="elegirUso($event)"></app-selector-tarjetas>
         </div>
     </div>
 
@@ -20,54 +36,38 @@
     </p>
 
     <div *ngIf="!tomaSinConexion">
-        <div fxLayout="row" fxLayoutGap="32px" fxLayoutAlign="start center">
-            <mat-checkbox color="primary" formControlName="habitaDomicilio">Habita domicilio</mat-checkbox>
-            <mat-checkbox color="primary" formControlName="inmuebleRenta">Es renta</mat-checkbox>
-        </div>
+        <!-- Fila 2 (negocio): giro | dónde se vende -->
+        <div class="uso-fila" *ngIf="esUsoNegocio">
+            <div class="uso-col">
+                <div class="uso-titulo">Giro del negocio</div>
+                <div fxLayout="row wrap" fxLayoutGap="12px" fxLayoutAlign="start center">
+                    <app-select-buscable formControlName="giroNegocioId" label="Giro"
+                                         [opciones]="opcionesGiro" sinEspecificar="Sin especificar"></app-select-buscable>
+                    <span *ngIf="grupoGiro" class="chip-grupo">Grupo {{ grupoGiro }}</span>
+                </div>
+            </div>
 
-        <div *ngIf="mostrarNegocioIndependiente" fxLayout="row" fxLayoutAlign="start center">
-            <mat-checkbox color="primary" formControlName="esNegocio">Es un negocio</mat-checkbox>
+            <div class="uso-col uso-col-ancha">
+                <div class="uso-titulo">¿Dónde se vende?</div>
+                <app-selector-tarjetas [opciones]="opcionesDondeSeVende" [valor]="dondeSeVende" tono="morado"
+                                       (valorChange)="elegirDondeSeVende($event)"></app-selector-tarjetas>
+            </div>
         </div>
-
-        <div *ngIf="mostrarUsoToggle">
-            <p class="mat-hint">¿Es uso doméstico o negocio?</p>
-            <mat-radio-group formControlName="esNegocio" fxLayout="row" fxLayoutGap="32px">
-                <mat-radio-button color="primary" [value]="false">Doméstico</mat-radio-button>
-                <mat-radio-button color="primary" [value]="true">Negocio</mat-radio-button>
-            </mat-radio-group>
-        </div>
-
-        <p *ngIf="!form.value.habitaDomicilio && !form.value.inmuebleRenta && !esUsoNegocio" class="mat-hint">
-            Marca "Habita domicilio", "Es renta", o "Es un negocio" para clasificar el uso.
-        </p>
 
         <div *ngIf="esUsoNegocio">
-            <div fxLayout="row" fxLayoutAlign="start center">
-                <mat-form-field appearance="outline" fxFlex="40%">
-                    <mat-label>Giro del negocio (opcional)</mat-label>
-                    <mat-select formControlName="giroNegocioId">
-                        <mat-option [value]="null">Sin especificar</mat-option>
-                        <mat-option *ngFor="let g of girosNegocio" [value]="g.catalogoOpcionesId">
-                            {{ g.nombre }}
-                        </mat-option>
-                    </mat-select>
-                </mat-form-field>
-            </div>
-            <div fxLayout="row" fxLayoutGap="32px" fxLayoutAlign="start center">
-                <mat-checkbox color="primary" formControlName="tieneLocal">Tiene local (espacio físico dedicado)</mat-checkbox>
-                <mat-checkbox color="primary" formControlName="localRentadoPorUsuario" *ngIf="form.value.tieneLocal">
-                    El local lo renta el mismo usuario
-                </mat-checkbox>
-            </div>
+            <!-- Un usuario, un local: nivel, cuota, tamaño y ubicación se editan en el local. -->
+            <app-local-ligado #localLigado [aguaUsuarioId]="usuario?.aguaUsuarioId ?? null" [noUsuario]="usuario?.noUsuario ?? null"
+                              [nombreUsuario]="nombreUsuario" [alias]="usuario?.alias ?? null"
+                              [casaId]="casaId ?? $any(usuario)?.casaId ?? $any(usuario)?.waterHouse?.casaId ?? null"></app-local-ligado>
         </div>
 
-        <p *ngIf="esUsoDomestico" class="mat-hint">
+        <p *ngIf="esUsoDomestico" class="mat-hint" style="margin-top:12px">
             Uso doméstico -- el censo de personas está habilitado en el acordeón "Censo de personas".
         </p>
     </div>
 
-    <mat-card-actions align="end">
-        <button mat-raised-button color="primary" (click)="onGuardar()">
+    <mat-card-actions *ngIf="mostrarGuardar" align="end">
+        <button mat-raised-button color="primary" type="button" (click)="onGuardar()">
             <mat-icon>save</mat-icon> Guardar
         </button>
     </mat-card-actions>

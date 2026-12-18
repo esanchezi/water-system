@@ -17,6 +17,8 @@
       <mat-button-toggle value="SIN_USUARIO">Sin usuario ({{ totalSinUsuario }})</mat-button-toggle>
       <mat-button-toggle value="CORTES">Cortes ({{ totalCortes }})</mat-button-toggle>
       <mat-button-toggle value="SIN_TOMA">Sin toma ({{ totalSinToma }})</mat-button-toggle>
+      <mat-button-toggle value="NEGOCIOS">Negocios ({{ totalNegocios }})</mat-button-toggle>
+      <mat-button-toggle value="INSTITUCIONES">Instituciones ({{ totalInstituciones }})</mat-button-toggle>
       <mat-button-toggle value="TERRENOS">Terrenos ({{ totalTerrenos }})</mat-button-toggle>
       <mat-button-toggle value="PENDIENTES">Con pendientes de registro ({{ totalPendientes }})</mat-button-toggle>
     </mat-button-toggle-group>
@@ -78,12 +80,26 @@
     <span class="hint" *ngIf="!cargando && !errorMapa && !casas.length" style="color:#d32f2f">No hay casas con coordenadas y usuarios activos.</span>
   </div>
   <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
+    <mat-checkbox [(ngModel)]="verNegocios">Locales ({{ negociosMapa.length }})</mat-checkbox>
     <mat-checkbox [(ngModel)]="verPuntos">Puntos de referencia ({{ puntos.length }})</mat-checkbox>
     <button mat-stroked-button color="primary" [disabled]="!verPuntos" (click)="editandoPuntos = !editandoPuntos">
       <mat-icon>{{ editandoPuntos ? 'check' : 'add_location_alt' }}</mat-icon>
       {{ editandoPuntos ? 'Listo' : 'Agregar / editar puntos' }}
     </button>
     <button mat-flat-button color="primary" *ngIf="!colocandoCasa" (click)="iniciarAltaCasa()"><mat-icon>add_home</mat-icon> Nueva casa aquí</button>
+    <button mat-flat-button style="background:#6a1b9a;color:#fff" *ngIf="!colocandoCasa && !eligiendoCasaNegocio" (click)="eligiendoCasaNegocio = true"><mat-icon>storefront</mat-icon> Nuevo negocio</button>
+    <ng-container *ngIf="eligiendoCasaNegocio">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:360px">
+        <mat-label>¿En qué casa? (calle, número, nombre o usuario)</mat-label>
+        <input matInput [formControl]="negocioCasaCtrl" [matAutocomplete]="casaNegAuto" placeholder="Ej. Principal 8" />
+        <mat-autocomplete #casaNegAuto="matAutocomplete" [displayWith]="displayVacio" (optionSelected)="elegirCasaNegocio($event.option.value)">
+          <mat-option *ngFor="let c of casasNegocio" [value]="c">
+            {{ c.calle }} #{{ c.casaTexto }}<small *ngIf="c.nombre" style="opacity:.7"> · {{ c.nombre }}</small>
+          </mat-option>
+        </mat-autocomplete>
+      </mat-form-field>
+      <button mat-button (click)="cancelarNegocio()">Cancelar</button>
+    </ng-container>
     <ng-container *ngIf="colocandoCasa">
       <span style="background:#fff8e1;padding:4px 10px;border-radius:8px">Arrastra el marcador azul a donde va la casa (o da clic en el mapa) y pulsa Continuar.</span>
       <button mat-flat-button color="primary" (click)="continuarAltaCasa()"><mat-icon>check</mat-icon> Continuar</button>
@@ -93,7 +109,18 @@
     <span *ngFor="let t of tiposPunto" style="font-size:.85em"><span [style.color]="t.color">&#9632;</span> {{ t.label }}</span>
   </div>
   <ng-template #cuerpoCasa>
-    <div *ngIf="seleccionada" style="min-width:200px">
+    <div *ngIf="negocioSel" style="min-width:230px;max-width:300px">
+      <div style="font-size:1.05em"><strong>{{ negocioSel.nombre }}</strong></div>
+      <div style="color:#6a1b9a">Local<span *ngIf="negocioSel.giro"> · {{ negocioSel.giro }}</span><span *ngIf="negocioSel.grupo"> · {{ negocioSel.grupo }}</span></div>
+      <div *ngIf="negocioSel.sinServicio">Sin servicio</div>
+      <div *ngIf="!negocioSel.sinServicio && negocioSel.mensual != null">Nivel {{ negocioSel.nivel }} · ${{ negocioSel.mensual | number:'1.0-2' }}/mes</div>
+      <div *ngIf="negocioSel.alias" style="margin-top:2px">Responsable: {{ negocioSel.alias }}</div>
+      <div style="margin-top:2px;font-weight:bold" [style.color]="negocioSel.estadoPago === 'DEBE' ? '#c62828' : negocioSel.estadoPago === 'AL_CORRIENTE' ? '#2e7d32' : '#616161'">
+        {{ negocioSel.estadoPago === 'DEBE' ? 'Debe' : negocioSel.estadoPago === 'AL_CORRIENTE' ? 'Al corriente' : negocioSel.estadoPago === 'NO_APLICA' ? 'No aplica pago' : negocioSel.estadoPago === 'BAJA' ? 'Responsable en baja' : 'Sin usuario asignado' }}
+      </div>
+      <div style="margin-top:6px"><a href="javascript:void(0)" (click)="verNegocio(negocioSel)">Detalle del local</a></div>
+    </div>
+    <div *ngIf="seleccionada && !negocioSel" style="min-width:200px">
         <div *ngIf="seleccionada.fotoActualId" style="margin-bottom:6px">
           <img *ngIf="fotoUrls[seleccionada.fotoActualId]" [src]="fotoUrls[seleccionada.fotoActualId]" alt="Foto de la casa"
                style="width:220px;height:140px;object-fit:cover;border-radius:6px;display:block">
@@ -101,6 +128,11 @@
         </div>
         <strong>{{ seleccionada.calle }} #{{ seleccionada.casaTexto }}</strong>
         <div *ngIf="seleccionada.nombre">{{ seleccionada.nombre }}</div>
+        <div *ngFor="let n of negociosPorCasaId[seleccionada.casaId]" style="color:#6a1b9a;font-size:.9em">
+          <strong>Local:</strong> {{ n.nombre }}<span *ngIf="n.giro"> · {{ n.giro }}</span>
+          <span *ngIf="n.mensual != null"> · Nivel {{ n.nivel }} ${{ n.mensual | number:'1.0-2' }}/mes</span><span *ngIf="n.sinServicio"> · sin servicio</span>
+        </div>
+        <div *ngIf="seleccionada.negocios" style="color:#6a1b9a"><strong>{{ seleccionada.negocios }} negocio{{ seleccionada.negocios > 1 ? 's' : '' }}</strong> con cuota</div>
         <div *ngIf="!seleccionada.usuarios.length" style="color:#757575">{{ seleccionada.estado === 'TERRENO' ? 'Terreno sin toma' : 'Sin usuario registrado' }}</div>
         <div *ngFor="let u of seleccionada.usuarios" style="margin-top:4px">
           <strong>{{ u.noUsuario }}</strong> - {{ u.nombre }}
@@ -111,6 +143,7 @@
           <a *ngIf="fijada" href="javascript:void(0)" (click)="verUsuario(u.aguaUsuarioId)"> Detalle</a>
         </div>
         <div *ngIf="fijada" style="margin-top:6px"><a href="javascript:void(0)" (click)="abrirCasa(seleccionada.casaId)">Abrir detalle de la casa</a></div>
+        <div *ngIf="fijada" style="margin-top:4px"><a href="javascript:void(0)" (click)="agregarNegocio(seleccionada)">+ Agregar negocio</a></div>
         <div *ngIf="seleccionada.pendientesRegistro?.length" style="margin-top:6px;color:#e65100">
           <strong>Pendientes de registro:</strong>
           <div *ngFor="let p of seleccionada.pendientesRegistro">{{ p.nombre }} <span style="opacity:.7">({{ p.tipo === 'PREREGISTRO' ? 'reportado' : 'propuesto' }})</span></div>
@@ -120,6 +153,10 @@
   <div style="position:relative">
   <google-map [height]="'82vh'" [width]="'100%'" [center]="center" [zoom]="zoom" [options]="mapOptions" (mapInitialized)="onMapInit($event)" (mapClick)="colocandoCasa ? moverNuevaCasa($event) : clicMapa($event)">
     <map-marker *ngIf="colocandoCasa" [position]="nuevaCasaPos" [options]="{ draggable: true, zIndex: 9999, icon: 'https://maps.google.com/mapfiles/ms/icons/blue-dot.png' }" title="Nueva casa" (mapDragend)="moverNuevaCasa($event)"></map-marker>
+    <ng-container>
+      <map-marker #mn="mapMarker" *ngFor="let n of negociosVisibles" [position]="{ lat: n.lat, lng: n.lng }" [icon]="iconoDeNegocio(n.estadoPago)"
+                  [title]="n.nombre" [options]="{ zIndex: 5 }" (mapClick)="abrirNegocio(mn, n)"></map-marker>
+    </ng-container>
     <ng-container *ngIf="verPuntos">
       <map-marker *ngFor="let p of puntos" [position]="{ lat: p.lat, lng: p.lng }" [icon]="iconoPunto(p.tipo)"
                   [label]="etiquetaPunto(p)" [title]="p.nombre || p.tipo"

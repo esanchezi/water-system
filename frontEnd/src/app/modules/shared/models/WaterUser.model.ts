@@ -18,10 +18,12 @@ export interface WaterUserModel{
     habitaDomicilio: boolean;
     tieneToma: boolean;
     inmuebleRenta: boolean;
+    inmuebleSinHabitar?: boolean;
     esNegocio?: boolean;
     giroNegocioId?: number;
     giroNegocioNombre?: string;
     tieneLocal?: boolean;
+    localEnDomicilio?: boolean;
     localRentadoPorUsuario?: boolean;
     tipoUsuarioId?: number;
     tipoUsuarioNombre?: string;
@@ -83,6 +85,7 @@ export interface WaterUserModel{
     giroNegocioId?: number;
     giroNegocioNombre?: string;
     tieneLocal?: boolean;
+    localEnDomicilio?: boolean;
     localRentadoPorUsuario?: boolean;
     tipoUsuarioId?: number;
     tipoUsuarioNombre?: string;

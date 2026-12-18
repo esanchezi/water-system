@@ -9,6 +9,14 @@ export interface WaterUserChargePaymentModel {
   fechaPagoStr: string;
 }
 
+export interface WaterUserChargeWaiverModel {
+  condonacionId: number;
+  aguaUsuarioCargoId: number;
+  monto: number;
+  observaciones: string;
+  fechaStr: string;
+}
+
 export interface WaterUserChargeModel {
   aguaUsuarioCargoId: number;
   noUsuario: number;
@@ -31,6 +39,7 @@ export interface WaterUserChargeModel {
   fechaAsamblea?: string;
   fechaAsambleaStr?: string;
   pagos: WaterUserChargePaymentModel[];
+  condonacionesDirectas?: WaterUserChargeWaiverModel[];
   montoPagado: number;
   montoCondonado: number;
   saldo: number;

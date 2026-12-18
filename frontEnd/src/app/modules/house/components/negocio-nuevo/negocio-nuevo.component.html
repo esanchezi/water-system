@@ -1,0 +1,160 @@
+<h2 mat-dialog-title>{{ data.negocioId ? 'Editar local' : (sinCasa ? 'Agregar local sin casa' : 'Agregar negocio') }}<small *ngIf="data.casaTexto" style="font-weight:400;opacity:.7"> · {{ data.casaTexto }}</small></h2>
+
+<mat-dialog-content style="min-width:min(640px,90vw)">
+  <form [formGroup]="form">
+
+    <!-- 1. Nombre del local y responsable (opcional) -->
+    <mat-form-field appearance="outline" style="width:100%">
+      <mat-label>1. Nombre o referencia del local</mat-label>
+      <input matInput formControlName="nombre" placeholder="Ej. Tacos de Pablo, Local 2 Santa Ana" />
+      <mat-hint>{{ sinCasa ? "Local sin casa: se ubica con su punto en el mapa. Puede no tener usuario." : "El local pertenece a esta casa. Puede no tener usuario." }}</mat-hint>
+    </mat-form-field>
+    <div *ngIf="!usuario" style="margin-top:6px">
+      <mat-form-field appearance="outline" style="width:100%">
+        <mat-label>Usuario responsable (opcional: N° de usuario, nombre o alias)</mat-label>
+        <input matInput [formControl]="userSearchCtrl" [matAutocomplete]="userAuto" placeholder="Escribe para buscar" />
+        <mat-autocomplete #userAuto="matAutocomplete" [displayWith]="displayVacio" (optionSelected)="elegirUsuario($event.option.value)">
+          <mat-option *ngFor="let u of userSearchResults" [value]="u">
+            N° {{ u.noUsuario }} - {{ u.nombreCompleto }}<small *ngIf="u.calle || u.casaTexto" style="opacity:.7"> · {{ u.calle }}{{ u.casaTexto ? ' #' + u.casaTexto : '' }}</small>
+          </mat-option>
+        </mat-autocomplete>
+      </mat-form-field>
+    </div>
+    <div *ngIf="usuario" style="margin-bottom:12px;display:flex;align-items:center;gap:8px">
+      <strong>Responsable:</strong>
+      <span>{{ usuario.noUsuario ? 'N° ' + usuario.noUsuario + ' - ' : '' }}{{ usuario.nombre || 'seleccionado' }}</span>
+      <button mat-icon-button type="button" (click)="quitarUsuario()" title="Quitar"><mat-icon>close</mat-icon></button>
+    </div>
+
+    <!-- Con usuario: giro, donde se vende y ocupacion salen de SU ficha (lectura) -->
+    <div *ngIf="usuario && base" style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:#f3e5f5">
+      <div style="font-size:.85em;opacity:.75">Datos del usuario (se cambian en su ficha, no aquí)</div>
+      <div><strong>Giro:</strong> {{ base.giroNombre || '—' }}<span *ngIf="base.grupoNombre"> · Grupo {{ base.grupoNombre }}</span></div>
+      <div><strong>Dónde se vende:</strong> {{ base.tieneLocal === true ? (base.localEnDomicilio ? 'Local en la casa' : 'Local en la calle') : (base.tieneLocal === false ? 'Se vende desde la casa' : '—') }}</div>
+      <div><strong>Ocupación:</strong> {{ base.tipoOcupacion === 'RENTADO' ? 'Rentado (Es renta)' : 'Del mismo usuario' }}</div>
+      <div *ngIf="!base.esNegocio || !base.giroId || base.tieneLocal == null || (base.habitaDomicilio && !base.localEnDomicilio)" style="color:#c62828;margin-top:6px">
+        Este usuario debe estar marcado como negocio, con giro y "dónde se vende", y, si habita el domicilio, con "Dónde se vende" en "Local en la casa" (un local en la calle no se habita), antes de ligarlo a un local.
+        <button mat-stroked-button type="button" color="primary" style="margin-left:8px" (click)="abrirFichaUsuario()"><mat-icon>open_in_new</mat-icon> Abrir su ficha</button>
+        <button mat-button type="button" style="margin-left:4px" (click)="cargarBase()"><mat-icon>refresh</mat-icon> Ya lo capturé</button>
+      </div>
+      <div *ngIf="base.negocioIdExistente && base.negocioIdExistente !== data.negocioId" style="color:#c62828;margin-top:6px">
+        Ya es responsable del local "{{ base.negocioNombreExistente }}": un usuario, un local.
+      </div>
+    </div>
+
+    <!-- 2. Local en la calle o en la casa (solo sin usuario) -->
+    <ng-container *ngIf="!usuario">
+    <p style="margin:8px 0 4px"><strong>2. ¿Dónde se vende?</strong></p>
+    <app-selector-tarjetas [opciones]="opcionesDondeSeVende" [valor]="f.tieneLocal" tono="morado"
+                           (valorChange)="elegir('tieneLocal', $event)"></app-selector-tarjetas>
+    </ng-container>
+
+    <!-- Ubicación propia del local (otra calle que la casa) -->
+    <mat-checkbox *ngIf="!sinCasa" formControlName="otroPunto" (change)="alternarOtroPunto()" style="display:block;margin-top:8px">
+      El local está en otro punto (por ejemplo otra calle); sigue ligado a esta casa
+    </mat-checkbox>
+    <div *ngIf="f.otroPunto" style="margin-top:6px">
+      <small style="opacity:.75">{{ sinCasa ? 'Ubica el local: arrastra el marcador o da clic en el mapa (obligatorio).' : 'Arrastra el marcador al local o da clic en el mapa.' }}</small>
+      <google-map height="260px" width="100%" [center]="mapaCentro" [zoom]="19" [options]="{ mapTypeId: 'hybrid', streetViewControl: false }" (mapClick)="moverPunto($event)">
+        <map-marker *ngIf="puntoLocal" [position]="puntoLocal" [options]="{ draggable: true }" (mapDragend)="moverPunto($event)"></map-marker>
+      </google-map>
+    </div>
+
+    <!-- 3. Uso de agua -->
+    <p style="margin:14px 0 4px"><strong>3. ¿Usa agua del comité?</strong></p>
+    <app-selector-tarjetas [opciones]="opcionesUsoAgua" [valor]="f.usoAgua" (valorChange)="elegir('usoAgua', $event)"></app-selector-tarjetas>
+
+    <div *ngIf="sinAgua" style="margin-top:12px;background:#eceff1;border-radius:8px;padding:10px">
+      Sin servicio: nivel 0, $0. No hay más preguntas.
+    </div>
+
+    <ng-container *ngIf="!sinAgua">
+      <!-- 4. Giro (solo sin usuario) -->
+      <mat-form-field *ngIf="!usuario" appearance="outline" style="width:100%;margin-top:14px">
+        <mat-label>4. Giro</mat-label>
+        <mat-select formControlName="giroId">
+          <mat-option *ngFor="let g of giros" [value]="g.catalogoOpcionesId">{{ g.nombre }}<small *ngIf="g.zonaNombre" style="opacity:.6"> · {{ g.zonaNombre }}</small></mat-option>
+        </mat-select>
+        <mat-hint *ngIf="grupoNombre">Grupo: {{ grupoNombre }}</mat-hint>
+        <mat-hint *ngIf="giroSel && !grupoNombre" style="color:#c62828">Este giro no tiene grupo: asígnalo desde Catálogos (NEGOCIO).</mat-hint>
+      </mat-form-field>
+
+      <!-- 5. Tipo de ocupación (solo sin usuario) -->
+      <ng-container *ngIf="!usuario">
+      <p style="margin:8px 0 4px"><strong>5. Tipo de ocupación</strong></p>
+      <app-selector-tarjetas [opciones]="opcionesOcupacion" [valor]="f.tipoOcupacion" tono="morado"
+                             (valorChange)="elegir('tipoOcupacion', $event)"></app-selector-tarjetas>
+      </ng-container>
+
+      <!-- 6. Solo COMIDA: abre diario -->
+      <ng-container *ngIf="cuota?.pideFrecuencia">
+        <p style="margin:14px 0 4px"><strong>6. ¿Abre diario?</strong></p>
+        <mat-radio-group formControlName="abreDiario" style="display:flex;gap:18px">
+          <mat-radio-button [value]="true">Sí, diario</mat-radio-button>
+          <mat-radio-button [value]="false">No abre diario</mat-radio-button>
+        </mat-radio-group>
+      </ng-container>
+
+      <!-- 7. Tamaño (COMIDA diario o ALTO_CONSUMO) -->
+      <ng-container *ngIf="cuota?.pideTamano">
+        <p style="margin:14px 0 4px"><strong>7. Tamaño</strong></p>
+        <mat-radio-group formControlName="tamano" style="display:flex;gap:18px;flex-wrap:wrap">
+          <mat-radio-button value="CHICO">Chico</mat-radio-button>
+          <mat-radio-button value="GRANDE">Grande</mat-radio-button>
+        </mat-radio-group>
+        <small style="display:block;opacity:.7;margin-top:4px">
+          Chico: lo atiende el dueño o su familia, pocas mesas, horario corto.
+          Grande: local establecido, mesas, empleados, horario largo.
+        </small>
+      </ng-container>
+    </ng-container>
+
+    <!-- 8. Nivel sugerido -->
+    <div style="margin-top:16px;border-radius:10px;padding:12px;background:#e8f5e9" *ngIf="cuota && !cuota.faltaInformacion">
+      <div style="font-size:.85em;opacity:.7">8. Nivel sugerido (solo lectura)</div>
+      <div style="font-size:1.2em">
+        <strong>{{ cuota.sinServicio ? 'Nivel 0 - Sin servicio' : (cuota.nivelEspecial ? 'Especial (por acuerdo de asamblea)' : 'Nivel ' + cuota.nivelNombre) }}</strong>
+      </div>
+      <div *ngIf="cuota.mensual != null">
+        ${{ cuota.mensual | number:'1.0-2' }} mensual · ${{ cuota.anual | number:'1.0-2' }} anual
+      </div>
+      <div *ngIf="cuota.apoyoAplicado" style="font-size:.9em">
+        Incluye apoyo de un nivel menos por ser del mismo usuario.
+        Si en cobranza se retira el apoyo, pagaría Nivel {{ cuota.nivelSinApoyoNombre }} (${{ cuota.mensualSinApoyo | number:'1.0-2' }}/mes).
+      </div>
+    </div>
+    <div *ngIf="usuario && cuota && !cuota.faltaInformacion && cuota.mensual != null" style="margin-top:8px;font-size:.9em;color:#6a1b9a">
+      Al guardar, la cuota del usuario #{{ usuario.noUsuario }} cambia a este nivel (${{ (cuota.mensual || 0) * 12 | number:'1.0-0' }} al año).
+    </div>
+    <div *ngIf="cuota?.faltaInformacion && !sinAgua" style="margin-top:16px;opacity:.7">Responde las preguntas para ver el nivel sugerido.</div>
+
+    <!-- 9. Cuota especial (opcional) -->
+    <ng-container *ngIf="!sinAgua">
+      <mat-checkbox formControlName="conAjuste" style="display:block;margin-top:14px">9. Asignar una cuota especial (otro nivel o monto)</mat-checkbox>
+      <div *ngIf="f.conAjuste" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px">
+        <mat-form-field appearance="outline" style="flex:1 1 200px">
+          <mat-label>Otro nivel</mat-label>
+          <mat-select formControlName="nivelAsignadoId">
+            <mat-option [value]="null">-- Ninguno --</mat-option>
+            <mat-option *ngFor="let n of niveles" [value]="n.nivel?.catalogoOpcionesId">
+              {{ n.nivel?.nombre === 'E' ? 'Especial' : 'Nivel ' + n.nivel?.nombre }}{{ n.montoMensual != null ? ' - $' + n.montoMensual : '' }}
+            </mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" style="flex:1 1 160px">
+          <mat-label>Monto especial mensual</mat-label>
+          <input matInput type="number" min="0" formControlName="montoEspecial" />
+        </mat-form-field>
+      </div>
+    </ng-container>
+    <mat-form-field appearance="outline" style="width:100%" *ngIf="requiereMotivo">
+      <mat-label>Motivo (obligatorio)</mat-label>
+      <textarea matInput rows="2" formControlName="motivoAjuste" placeholder="Acuerdo de asamblea, caso particular..."></textarea>
+    </mat-form-field>
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancelar()">Cancelar</button>
+  <button mat-flat-button color="primary" type="button" [disabled]="!puedeGuardar" (click)="guardar()">Guardar negocio</button>
+</mat-dialog-actions>

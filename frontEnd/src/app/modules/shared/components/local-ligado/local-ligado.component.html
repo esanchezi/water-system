@@ -1,0 +1,26 @@
+<div class="local-ligado">
+  <mat-icon class="grande">storefront</mat-icon>
+  <ng-container *ngIf="local; else sinLocal">
+    <div class="texto">
+      <strong>{{ local.nombre }}</strong>
+      <div *ngIf="!faltanDatos">
+        {{ nivelTexto }}<span *ngIf="local.cuota?.mensual != null"> · ${{ local.cuota?.mensual | number:'1.0-2' }}/mes</span>
+      </div>
+      <div *ngIf="faltanDatos" class="aviso">
+        Sin nivel todavía: captura y guarda el giro y dónde se vende del usuario.
+      </div>
+    </div>
+    <button mat-stroked-button type="button" color="primary" (click)="abrir()">
+      <mat-icon>open_in_new</mat-icon> Abrir el local
+    </button>
+  </ng-container>
+  <ng-template #sinLocal>
+    <div class="texto">
+      <strong>Sin local registrado</strong>
+      <div class="nota">La cuota del negocio se asigna desde el local, según su giro y tamaño.</div>
+    </div>
+    <button mat-flat-button type="button" color="primary" (click)="crear()">
+      <mat-icon>add_business</mat-icon> Crear local
+    </button>
+  </ng-template>
+</div>

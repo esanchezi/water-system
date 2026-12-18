@@ -26,13 +26,12 @@ import { FeeService } from 'src/app/modules/shared/services/fee.service';
 import { PersonService } from 'src/app/modules/shared/services/person.service';
 import { ReceiptService } from 'src/app/modules/shared/services/receipt.service';
 import { UserNoticeService } from 'src/app/modules/shared/services/user.notice.service';
-import { UserChargeService } from 'src/app/modules/shared/services/user-charge.service';
+import { UserChargesComponent } from 'src/app/modules/shared/components/user-charges/user-charges.component';
 import { UserService } from 'src/app/modules/shared/services/user.service';
 import { HouseService } from 'src/app/modules/shared/services/house.service';
 import { GroupService } from 'src/app/modules/shared/services/group.service';
 import { WaterUserAnnualPaymentService } from 'src/app/modules/shared/services/water-user-annual-payment.service';
-import { ValorGeneralService } from 'src/app/modules/shared/services/valor-general.service';
-import { ValorGeneralModel, CLAVES_VALOR_GENERAL } from 'src/app/modules/shared/models/ValorGeneral.model';
+import { AjusteLuzService } from 'src/app/modules/shared/services/ajuste-luz.service';
 import { RenunciaTemporalService } from 'src/app/modules/shared/services/renuncia-temporal.service';
 import { RenunciaTemporalModel } from 'src/app/modules/shared/models/RenunciaTemporal.model';
 import { RenunciaTemporalDialogComponent } from '../renuncia-temporal-dialog/renuncia-temporal-dialog.component';
@@ -83,13 +82,13 @@ export class DetailsUserComponent implements OnInit {
   private readonly receiptService   = inject(ReceiptService);
   private readonly assemblyService  = inject(AssemblyService);
   private readonly userNoticeService = inject(UserNoticeService);
-  private readonly userChargeService = inject(UserChargeService);
   private readonly agreementService = inject(AgreementService);
   private readonly personService    = inject(PersonService);
   private readonly userService      = inject(UserService);
   private readonly houseService     = inject(HouseService);
   private readonly groupService     = inject(GroupService);
   private readonly annualPaymentService = inject(WaterUserAnnualPaymentService);
+  private readonly ajusteLuzService = inject(AjusteLuzService);
   private readonly avisoAdeudoService = inject(AvisoAdeudoService);
   private readonly avisoGeneralService = inject(AvisoGeneralService);
   private readonly waterEgresoService = inject(WaterEgresoService);
@@ -123,34 +122,26 @@ export class DetailsUserComponent implements OnInit {
   private readonly avisoMedidorService = inject(AvisoMedidorService);
   private readonly avisoComiteService = inject(AvisoComiteService);
   private readonly avisoInformativoAdeudoService = inject(AvisoInformativoAdeudoService);
-  private readonly valorGeneralService = inject(ValorGeneralService);
   private readonly renunciaTemporalService = inject(RenunciaTemporalService);
   private readonly dialog           = inject(MatDialog);
 
   public detailsForm: FormGroup = this.fb.group({});
   public noticeForm:  FormGroup = this.fb.group({});
-  public chargeForm:  FormGroup = this.fb.group({});
-  public paymentForm: FormGroup = this.fb.group({});
   public annualPaymentForm: FormGroup = this.fb.group({});
 
   displayColumns:         string[] = ['noFolio','fecha','concepto','total','conceptoPayment','montoRecibido','montoAplicado','anio'];
   displayColumnsNotify:   string[] = ['tipo','aviso','comentario','estatus','responsable'];
   displayColumnsAssembly: string[] = ['dateS','asistencia','observaciones'];
-  displayColumnsCharge:   string[] = ['concepto','descripcion','monto','fechaStr','montoPagado','montoCondonado','saldo','estatusPago'];
   displayColumnsAgreement: string[] = ['noFolio','fechaStr','motivo','adeudo','fechaCompromisoPagoStr','montoCondonadoTotal','estatusConvenio'];
   displayColumnsAnnualPayment: string[] = ['anio','fechaValidacion','observaciones','estatus','acciones'];
   displayColumnsRenuncia: string[] = ['folio','fechaRenuncia','motivo','adeudoALaFecha','estado','acciones'];
 
-  // Totales de la tabla de Cargos / Multas (fila de pie de tabla)
-  totalMonto      = 0;
-  totalPagado     = 0;
-  totalCondonado  = 0;
-  totalSaldo      = 0;
+  // Saldo pendiente de cargos/multas (lo reporta el panel de Cargos) para el banner de arriba.
+  totalSaldo = 0;
 
   dataSource         = new MatTableDataSource<any>();
   dataSourceNotify   = new MatTableDataSource<WaterUserNotifyModel>();
   dataSourceAssembly = new MatTableDataSource<AssemblyModel>();
-  dataSourceCharge   = new MatTableDataSource<WaterUserChargeModel>();
   dataSourceAgreement = new MatTableDataSource<WaterAgreementModel>();
   dataSourceAnnualPayment = new MatTableDataSource<WaterUserAnnualPaymentModel>();
   dataSourceRenuncia = new MatTableDataSource<RenunciaTemporalModel>();
@@ -173,7 +164,7 @@ export class DetailsUserComponent implements OnInit {
 
   @ViewChild(MatPaginator) paginator!:       MatPaginator;
   @ViewChild(MatPaginator) paginatorNotify!: MatPaginator;
-  @ViewChild(MatPaginator) paginatorCharge!: MatPaginator;
+  @ViewChild(UserChargesComponent) panelCargos?: UserChargesComponent;
 
   listFee: FeeModel[]       = [];
   private readonly anioActual = new Date().getFullYear();
@@ -185,11 +176,6 @@ export class DetailsUserComponent implements OnInit {
   estatusComite: CatalogOptionModel[] = [];
   estatusToma:   CatalogOptionModel[] = [];
   estatusAviso:  CatalogOptionModel[] = [];
-  conceptosCargo: CatalogOptionModel[] = [];
-  // Valores generales (multa por falta de pago, corte/reconexión, aviso,
-  // válvulas) -- para sugerir el monto vigente al elegir uno de esos
-  // conceptos en "Nuevo cargo" (ver onConceptoCargoChange()).
-  valoresGenerales: ValorGeneralModel[] = [];
   tiposAviso:      CatalogOptionModel[] = [];
   responsablesPendiente: CatalogOptionModel[] = [];
   calles:          CatalogOptionModel[] = [];
@@ -239,11 +225,13 @@ export class DetailsUserComponent implements OnInit {
       habitaDomicilio:    ['', Validators.required],
       tieneToma:          ['', Validators.required],
       inmuebleRenta:      ['', Validators.required],
+      inmuebleSinHabitar: [false],
       // Sin default: null significa "todavía no se elige", para no
       // confundir "sin contestar" con "confirmado doméstico".
       esNegocio:          [null],
       giroNegocioId:      [''],
       tieneLocal:         [false],
+      localEnDomicilio:   [false],
       localRentadoPorUsuario: [false],
       tipoUsuarioId:      [''],
       esTiendaAbarrotes:  [false],
@@ -274,20 +262,6 @@ export class DetailsUserComponent implements OnInit {
       avisoEstatusId: [''],
       tipoId:         [''],
       responsableId:  ['']
-    });
-
-    this.chargeForm = this.fb.group({
-      conceptoId:  ['', Validators.required],
-      descripcion: [''],
-      monto:       ['', Validators.required],
-      fecha:       ['', Validators.required],
-      comentario:  ['']
-    });
-
-    this.paymentForm = this.fb.group({
-      aguaUsuarioCargoId: ['', Validators.required],
-      noFolio:            ['', Validators.required],
-      montoAplicado:      ['', Validators.required]
     });
 
     this.annualPaymentForm = this.fb.group({
@@ -347,14 +321,6 @@ export class DetailsUserComponent implements OnInit {
     });
     this.catalogService.getOptionsByClave('ESTATUS_AVISO').subscribe({
       next: (opts) => this.estatusAviso = opts,
-      error: (e: any) => console.error(e)
-    });
-    this.catalogService.getOptionsByClave('CONCEPTO_CARGO_EXTRA').subscribe({
-      next: (opts) => this.conceptosCargo = opts,
-      error: (e: any) => console.error(e)
-    });
-    this.valorGeneralService.getAll().subscribe({
-      next: (resp: any) => { if (resp.metadata?.[0]?.code === '00') this.valoresGenerales = resp.data || []; },
       error: (e: any) => console.error(e)
     });
     this.catalogService.getOptionsByClave('TIPO_AVISO').subscribe({
@@ -664,90 +630,13 @@ export class DetailsUserComponent implements OnInit {
     });
   }
 
+  // Recarga el panel de Cargos (ej. tras un convenio que condona parte de un cargo).
   getCharges(): void {
-    this.userChargeService.getChargesByUser(this.usuario.noUsuario).subscribe({
-      next: (v: any) => this.processChargeResponse(v),
-      error: (e: any) => console.error(e)
-    });
+    this.panelCargos?.getCharges();
   }
 
-  private processChargeResponse(resp: any): void {
-    if (resp.metadata[0].code !== '00') return;
-    const dataCharge: WaterUserChargeModel[] = resp.data;
-    this.dataSourceCharge = new MatTableDataSource<WaterUserChargeModel>(dataCharge);
-    this.dataSourceCharge.paginator = this.paginatorCharge;
-    this.calculateChargeTotals(dataCharge);
-  }
-
-  // Suma Monto, Pagado, Condonado y Saldo de todos los cargos del usuario
-  // para mostrarlos en la fila de totales al pie de la tabla.
-  private calculateChargeTotals(dataCharge: WaterUserChargeModel[]): void {
-    this.totalMonto     = dataCharge.reduce((acc, c) => acc + (Number(c.monto) || 0), 0);
-    this.totalPagado    = dataCharge.reduce((acc, c) => acc + (Number(c.montoPagado) || 0), 0);
-    this.totalCondonado = dataCharge.reduce((acc, c) => acc + (Number(c.montoCondonado) || 0), 0);
-    this.totalSaldo     = dataCharge.reduce((acc, c) => acc + (Number(c.saldo) || 0), 0);
-  }
-
-  // Si el concepto elegido corresponde a uno de los valores generales
-  // (multa por falta de pago, corte/reconexión, aviso, multa de válvulas --
-  // ver ValorGeneralClave en el backend), sugiere el monto vigente del año
-  // en curso llenando el campo "monto" -- solo si todavía está vacío, para
-  // no pisar un monto que ya se haya escrito a mano (ej. la multa de
-  // válvulas es un rango, el monto configurado es solo referencia).
-  onConceptoCargoChange(conceptoId: number): void {
-    const concepto = this.conceptosCargo.find(c => c.catalogoOpcionesId === conceptoId);
-    if (!concepto || this.chargeForm.value.monto) return;
-
-    const claveMatch = CLAVES_VALOR_GENERAL.find(cv => cv.nombre === concepto.nombre);
-    if (!claveMatch) return;
-
-    const anioActual = new Date().getFullYear();
-    const vigente = this.valoresGenerales
-      .filter(v => v.clave === claveMatch.clave && v.vigencia <= anioActual)
-      .sort((a, b) => b.vigencia - a.vigencia)[0];
-    if (vigente) {
-      this.chargeForm.patchValue({ monto: vigente.monto });
-    }
-  }
-
-  onSaveCharge(): void {
-    const form = this.chargeForm.value;
-    const data = {
-      noUsuario:   this.usuario.noUsuario,
-      conceptoId:  form.conceptoId,
-      descripcion: form.descripcion,
-      monto:       form.monto,
-      fecha:       form.fecha,
-      comentario:  form.comentario
-    };
-    Swal.fire({ title: 'Guardando...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-    this.userChargeService.saveCharge(data).subscribe({
-      next: () => {
-        Swal.fire({ icon: 'success', title: 'Cargo registrado', confirmButtonText: 'Aceptar' });
-        this.chargeForm.reset();
-        this.getCharges();
-      },
-      error: () => Swal.fire({ icon: 'error', title: 'Error', text: 'Ocurrió un problema al guardar el cargo.', confirmButtonText: 'Cerrar' })
-    });
-  }
-
-  // Un cargo puede saldarse en uno o varios abonos, cada uno con su propio
-  // folio de recibo. Esto se puede llamar varias veces hasta que saldo=0.
-  onAddPayment(): void {
-    const form = this.paymentForm.value;
-    const data = {
-      noFolio:       form.noFolio,
-      montoAplicado: form.montoAplicado
-    };
-    Swal.fire({ title: 'Guardando...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-    this.userChargeService.addPayment(form.aguaUsuarioCargoId, data).subscribe({
-      next: () => {
-        Swal.fire({ icon: 'success', title: 'Abono registrado', confirmButtonText: 'Aceptar' });
-        this.paymentForm.reset();
-        this.getCharges();
-      },
-      error: () => Swal.fire({ icon: 'error', title: 'Error', text: 'Ocurrió un problema al registrar el abono. Verifica que el folio exista.', confirmButtonText: 'Cerrar' })
-    });
+  onCargosCargados(cargos: WaterUserChargeModel[]): void {
+    this.totalSaldo = cargos.reduce((acc, c) => acc + (Number(c.saldo) || 0), 0);
   }
 
   getAgreements(): void {
@@ -797,6 +686,31 @@ export class DetailsUserComponent implements OnInit {
     });
   }
 
+  // Mismo formulario, pero el año NO se pagó: se registra como condonación de año
+  // completo (queda como "condonado", no como pagado, y no cuenta como ingreso).
+  // Para condonar solo meses o un monto, o por corte, está el panel "Cortes y condonaciones".
+  onMarcarCondonado(): void {
+    const form = this.annualPaymentForm.value;
+    if (!form.anio) return;
+    Swal.fire({ title: 'Guardando...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    this.ajusteLuzService.crearCondonacion(this.user.aguaUsuarioId, {
+      anio: Number(form.anio),
+      tipo: 'ANIO_COMPLETO',
+      motivo: 'OTRO',
+      observaciones: form.observaciones || undefined,
+      fecha: form.fechaValidacion || undefined
+    }).subscribe({
+      next: () => {
+        Swal.fire({ icon: 'success', title: 'Año marcado como condonado', text: 'Lo ves en "Cortes y condonaciones".', confirmButtonText: 'Aceptar' });
+        this.annualPaymentForm.reset();
+      },
+      error: (e: any) => {
+        const msg = e?.error?.metadata?.[0]?.description || 'Ocurrió un problema al guardar.';
+        Swal.fire({ icon: 'error', title: 'Error', text: msg, confirmButtonText: 'Cerrar' });
+      }
+    });
+  }
+
   onDeactivateAnnualPayment(item: WaterUserAnnualPaymentModel): void {
     Swal.fire({
       icon: 'warning',
@@ -829,30 +743,21 @@ export class DetailsUserComponent implements OnInit {
   // 5/7. Doméstico -> habilita censo de personas.
   // 8. Negocio -> habilita "censo de negocio" (giro + tamaño), sea por la
   //    rama de renta o por el negocio adicional en la casa propia.
-  get tomaSinConexion(): boolean {
-    const id = Number(this.detailsForm?.value?.fkEstatusTomaId);
-    if (!id) return false;
-    const nombre = (this.estatusToma.find(e => e.catalogoOpcionesId === id)?.nombre || '').trim().toLowerCase();
-    return nombre === 'sin conexión' || nombre === 'sin conexion';
-  }
-
-  // Elección doméstico/negocio mutuamente excluyente -- solo aplica en la
-  // rama de renta (ahí sí es una cosa u otra, no ambas).
-  get mostrarUsoToggle(): boolean {
-    const f = this.detailsForm?.value;
-    return !!f?.inmuebleRenta && !f?.habitaDomicilio;
-  }
-
-  // Checkbox independiente de "es negocio" -- se muestra en cualquier caso
-  // que NO sea la rama de renta-sin-habitar (ahí ya hay un radio
-  // doméstico/negocio excluyente más abajo). Cubre: vive aquí y también
-  // tiene una tiendita, Y el caso de toma conectada sin habitar y sin ser
-  // renta pero que sí es un negocio (ej. bodega/local que el mismo dueño
-  // usa, sin vivir ahí ni rentarlo a nadie).
-  get mostrarNegocioIndependiente(): boolean {
-    const f = this.detailsForm?.value;
-    if (!f || this.tomaSinConexion) return false;
-    return !(f.inmuebleRenta && !f.habitaDomicilio);
+  // La clasificacion de uso (toma, ocupacion, uso, giro, donde se vende) se captura en el
+  // componente compartido app-user-uso; aqui solo se copia al formulario de la ficha para que
+  // el censo y el Guardar de la ficha usen los mismos valores.
+  alCambiarUso(v: Record<string, any>): void {
+    this.detailsForm.patchValue({
+      fkEstatusTomaId: v['fkEstatusTomaId'] ?? '',
+      tieneToma: v['tieneToma'] ?? false,
+      habitaDomicilio: v['habitaDomicilio'] ?? false,
+      inmuebleRenta: v['inmuebleRenta'] ?? false,
+      inmuebleSinHabitar: v['inmuebleSinHabitar'] ?? false,
+      esNegocio: v['esNegocio'] ?? null,
+      giroNegocioId: v['giroNegocioId'] ?? null,
+      tieneLocal: v['tieneLocal'] ?? false,
+      localEnDomicilio: v['localEnDomicilio'] ?? false
+    }, { emitEvent: false });
   }
 
   // esNegocio puede ser null ("todavía no se elige") en la rama de renta --
@@ -944,16 +849,19 @@ export class DetailsUserComponent implements OnInit {
   }
 
   onSaveWaterUser(): void {
-    const form = this.detailsForm.value;
+    // getRawValue: incluye los campos bloqueados porque vienen del local.
+    const form = this.detailsForm.getRawValue();
     const data = {
       aguaUsuarioId:   this.user.aguaUsuarioId,
       noUsuario:       form.noUsuario,
       habitaDomicilio: form.habitaDomicilio,
       tieneToma:       form.tieneToma,
       inmuebleRenta:   form.inmuebleRenta,
+      inmuebleSinHabitar: form.inmuebleSinHabitar,
       esNegocio:       form.esNegocio,
       giroNegocioId:   form.giroNegocioId || null,
       tieneLocal:      form.tieneLocal,
+      localEnDomicilio: form.tieneLocal && form.localEnDomicilio,
       localRentadoPorUsuario: form.localRentadoPorUsuario,
       tipoUsuarioId:   form.tipoUsuarioId || null,
       esTiendaAbarrotes: form.esTiendaAbarrotes,
@@ -994,14 +902,11 @@ export class DetailsUserComponent implements OnInit {
         // sincroniza con el dato recién confirmado por el backend, que es
         // el mismo que ya usan los pagos anuales más abajo.
         this.usuario = u;
-        this.person = { personaId: u.personaId, nombre: u.nombre, nombre2: u.nombre2, app: u.app, apm: u.apm };
+        this.person ={ personaId: u.personaId, nombre: u.nombre, nombre2: u.nombre2, app: u.app, apm: u.apm };
         this.revisarAvisosAdeudoPendientes(u.aguaUsuarioId, u.noUsuario);
         this.cargarAlertasFicha(u.aguaUsuarioId);
-        // Se carga aqui (no solo al abrir el panel "Cargos / Multas") para
-        // poder mostrar el aviso de saldo pendiente arriba en la ficha
-        // apenas se abre, sin que la usuaria tenga que entrar al panel para
-        // enterarse -- ver banner "Cargos/multas pendientes" en el html.
-        this.getCharges();
+        // El panel de Cargos se recarga solo al cambiar `usuario` y reporta el
+        // saldo pendiente para el banner "Cargos/multas pendientes" (html).
         this.detailsForm.patchValue({
           fkIdCuota:          u.cuotaId,
           fkFrecuenciaPagoId: u.frecuenciaPagoId,
@@ -1012,9 +917,11 @@ export class DetailsUserComponent implements OnInit {
           habitaDomicilio:    u.habitaDomicilio,
           tieneToma:          u.tieneToma,
           inmuebleRenta:      u.inmuebleRenta,
+          inmuebleSinHabitar: u.inmuebleSinHabitar || false,
           esNegocio:          u.esNegocio ?? null,
           giroNegocioId:      u.giroNegocioId || null,
           tieneLocal:         u.tieneLocal || false,
+          localEnDomicilio:   u.localEnDomicilio || false,
           localRentadoPorUsuario: u.localRentadoPorUsuario || false,
           tipoUsuarioId:      u.tipoUsuarioId || null,
           esTiendaAbarrotes:  u.esTiendaAbarrotes || false,

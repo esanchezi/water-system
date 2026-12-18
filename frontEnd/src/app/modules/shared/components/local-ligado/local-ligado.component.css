@@ -1,0 +1,8 @@
+.local-ligado {
+  margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: #f3e5f5;
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+}
+.grande { color: #6a1b9a; transform: scale(1.3); }
+.texto { flex: 1 1 220px; }
+.nota { opacity: .8; }
+.aviso { color: #c62828; font-size: .9em; }

@@ -79,6 +79,23 @@ public class WaterUserChargeEntity implements Serializable {
     @OneToMany(fetch = FetchType.EAGER, mappedBy = "cargo")
     private Set<WaterAgreementChargeEntity> condonaciones;
 
+    // Condonaciones directas (sin convenio) capturadas desde Cargos del usuario.
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @JsonManagedReference
+    @OneToMany(
+            cascade = CascadeType.ALL,
+            fetch = FetchType.EAGER,
+            orphanRemoval = true,
+            mappedBy = "cargo"
+    )
+    private Set<WaterUserChargeWaiverEntity> condonacionesDirectas;
+
+    public void addCondonacionDirecta(WaterUserChargeWaiverEntity condonacion) {
+        if (Objects.isNull(this.condonacionesDirectas)) this.condonacionesDirectas = new HashSet<>();
+        this.condonacionesDirectas.add(condonacion);
+    }
+
     public void addPago(WaterUserChargePaymentEntity pago) {
         if (Objects.isNull(this.pagos)) this.pagos = new HashSet<>();
         this.pagos.add(pago);
@@ -95,10 +112,22 @@ public class WaterUserChargeEntity implements Serializable {
 
     @Transient
     public double getMontoCondonado() {
+        return condonadoPorConvenio() + condonadoDirecto();
+    }
+
+    private double condonadoPorConvenio() {
         if (Objects.isNull(this.condonaciones)) return 0d;
         return this.condonaciones.stream()
                 .filter(c -> c.getEstatus() != null && c.getEstatus() == 1)
                 .mapToDouble(WaterAgreementChargeEntity::getMontoCondonado)
+                .sum();
+    }
+
+    private double condonadoDirecto() {
+        if (Objects.isNull(this.condonacionesDirectas)) return 0d;
+        return this.condonacionesDirectas.stream()
+                .filter(c -> c.getEstatus() != null && c.getEstatus() == 1)
+                .mapToDouble(c -> c.getMonto() != null ? c.getMonto() : 0d)
                 .sum();
     }
 

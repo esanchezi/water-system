@@ -2,6 +2,8 @@ package com.mx.uvas.watersystem.mapping;
 
 import com.mx.uvas.watersystem.dto.WaterUserChargeDto;
 import com.mx.uvas.watersystem.dto.WaterUserChargePaymentDto;
+import com.mx.uvas.watersystem.dto.WaterUserChargeWaiverDto;
+import com.mx.uvas.watersystem.model.WaterUserChargeWaiverEntity;
 import com.mx.uvas.watersystem.model.WaterUserChargeEntity;
 import com.mx.uvas.watersystem.model.WaterUserChargePaymentEntity;
 import org.springframework.beans.BeanUtils;
@@ -62,11 +64,31 @@ public class WaterUserChargeMapper {
                 .toList();
 
         response.setPagos(pagos);
+        response.setCondonacionesDirectas(Objects.isNull(entity.getCondonacionesDirectas())
+                ? List.of()
+                : entity.getCondonacionesDirectas().stream()
+                .filter(c -> c.getEstatus() != null && c.getEstatus() == 1)
+                .sorted(Comparator.comparing(WaterUserChargeWaiverEntity::getFecha,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(this::waiverEntityToDto)
+                .toList());
         response.setMontoPagado(entity.getMontoPagado());
         response.setMontoCondonado(entity.getMontoCondonado());
         response.setSaldo(entity.getSaldo());
         response.setPagado(entity.isPagado());
 
+        return response;
+    }
+
+    public WaterUserChargeWaiverDto waiverEntityToDto(WaterUserChargeWaiverEntity entity) {
+        var response = new WaterUserChargeWaiverDto();
+        BeanUtils.copyProperties(entity, response);
+        if (entity.getCargo() != null) {
+            response.setAguaUsuarioCargoId(entity.getCargo().getAguaUsuarioCargoId());
+        }
+        if (entity.getFecha() != null) {
+            response.setFechaStr(entity.getFecha().format(dateTimeFormatter));
+        }
         return response;
     }
 

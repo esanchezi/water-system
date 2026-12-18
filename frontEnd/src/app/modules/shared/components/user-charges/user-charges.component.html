@@ -63,12 +63,21 @@
     </span>
 </div>
 
+<!-- Condonaciones directas (sin convenio), con su motivo y opción de cancelarlas. -->
+<div *ngFor="let cargo of dataSourceCharge.data" style="margin: 8px 0;">
+    <div *ngFor="let c of cargo.condonacionesDirectas">
+        <strong>{{ cargo.concepto.nombre }} — condonado:</strong>
+        {{ c.monto | currency }} ({{ c.fechaStr }}) — {{ c.observaciones }}
+        <button mat-button color="warn" type="button" (click)="onCancelWaiver(c.condonacionId)">Cancelar condonación</button>
+    </div>
+</div>
+
 <h4>Nuevo cargo</h4>
 <form [formGroup]="chargeForm">
     <div fxLayout="row wrap" fxLayoutGap="24px" fxLayoutAlign="start stretch">
         <mat-form-field appearance="outline" fxFlex="30%">
             <mat-label>Concepto</mat-label>
-            <mat-select formControlName="conceptoId" required>
+            <mat-select formControlName="conceptoId" required (selectionChange)="onConceptoCargoChange($event.value)">
                 <mat-option *ngFor="let cat of conceptosCargo" [value]="cat.catalogoOpcionesId">
                     {{ cat.nombre }}
                 </mat-option>
@@ -136,6 +145,36 @@
     <mat-card-actions align="end">
         <button mat-raised-button color="accent" [disabled]="paymentForm.invalid" (click)="onAddPayment()">
             <mat-icon>payments</mat-icon> Registrar abono
+        </button>
+    </mat-card-actions>
+</form>
+
+<h4>Condonar cargo</h4>
+<form [formGroup]="waiverForm">
+    <div fxLayout="row wrap" fxLayoutGap="24px" fxLayoutAlign="start stretch">
+        <mat-form-field appearance="outline" fxFlex="45%">
+            <mat-label>Cargo</mat-label>
+            <mat-select formControlName="aguaUsuarioCargoId" required>
+                <mat-option *ngFor="let cargo of cargosConSaldo" [value]="cargo.aguaUsuarioCargoId">
+                    {{ cargo.concepto.nombre }}{{ cargo.descripcion ? ' (' + cargo.descripcion + ')' : '' }} — saldo: {{ cargo.saldo | currency }}
+                </mat-option>
+            </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" fxFlex="25%">
+            <mat-label>Monto a condonar</mat-label>
+            <input matInput type="number" min="0" placeholder="vacío = todo el saldo" formControlName="monto" />
+            <mat-hint>Vacío condona todo el saldo</mat-hint>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="w-100">
+            <mat-label>Observaciones</mat-label>
+            <textarea matInput rows="2" placeholder="motivo de la condonación (obligatorio)" formControlName="observaciones" required></textarea>
+        </mat-form-field>
+    </div>
+    <mat-card-actions align="end">
+        <button mat-raised-button color="warn" [disabled]="waiverForm.invalid" (click)="onAddWaiver()">
+            <mat-icon>money_off</mat-icon> Condonar cargo
         </button>
     </mat-card-actions>
 </form>

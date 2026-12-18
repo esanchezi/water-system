@@ -11,6 +11,7 @@
         <mat-card-content>
 
           <!-- 🔹 AUTOCOMPLETE USUARIO -->
+          <div class="usuario-fila">
           <mat-form-field>
             <mat-label>N° Usuario o nombre</mat-label>
 
@@ -32,6 +33,10 @@
             </mat-autocomplete>
 
             </mat-form-field>
+            <span class="cuota-asignada" *ngIf="cuotaAsignada" title="Cuota asignada al usuario">
+              <mat-icon>request_quote</mat-icon> Cuota: {{ cuotaAsignada }}
+            </span>
+          </div>
           <p class="hint" *ngIf="usuarioBloqueado">
             Este recibo se está capturando directamente desde la ficha de este usuario -- solo falta el resto de los datos del recibo.
           </p>
@@ -47,8 +52,7 @@
 
           <mat-form-field>
             <mat-label>N° Folio</mat-label>
-            <input matInput placeholder="noFolio" formControlName="noFolio" />
-          </mat-form-field>
+            <input matInput placeholder="noFolio" formControlName="noFolio" />          </mat-form-field>
 
           <mat-form-field>
             <mat-label>Fecha</mat-label>
@@ -69,6 +73,58 @@
             <input matInput placeholder="observaciones" formControlName="observaciones" />
           </mat-form-field>
 
+        </mat-card-content>
+      </mat-card>
+
+      <!-- COBRO POR MONTO: el sistema reparte según la prelación (Art. 22 Bis) -->
+      <mat-card *ngIf="puedeCobrarPorMonto">
+        <mat-card-title>Cobro por monto</mat-card-title>
+        <mat-card-content>
+          <p class="hint">
+            Escribe cuánto paga y el sistema lo reparte solo, en el orden del Reglamento: multas (de la más vieja a la más nueva),
+            mantenimiento y luz (año por año). Si sobra, se aplica como adelanto de la luz del año que entra.
+            Las líneas del recibo se llenan solas y se pueden ajustar abajo.
+          </p>
+          <mat-form-field>
+            <mat-label>Monto que paga</mat-label>
+            <input matInput type="number" min="0" [(ngModel)]="montoCobro" [ngModelOptions]="{standalone: true}"
+                   (keyup.enter)="calcularReparto()">
+          </mat-form-field>
+          <button mat-raised-button color="primary" type="button" (click)="calcularReparto()" [disabled]="calculandoReparto">
+            Calcular reparto
+          </button>
+          <button mat-stroked-button type="button" (click)="ponerTotalAdeudado()" [disabled]="calculandoReparto">
+            Poner el total adeudado
+          </button>
+          <button mat-button type="button" *ngIf="reparto" (click)="limpiarReparto()">Limpiar</button>
+
+          <ng-container *ngIf="reparto">
+            <table class="tabla-reparto" *ngIf="reparto.partidas.length > 0">
+              <thead>
+                <tr><th>Qué</th><th>Detalle</th><th class="num">Pendiente</th><th class="num">Se aplica</th><th>Cubre</th><th>Estado</th></tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let p of reparto.partidas" [class.cubierto]="p.estado === 'COMPLETO'" [class.parcial]="p.estado === 'PARCIAL'">
+                  <td>{{ etiquetaTipoPartida(p) }}</td>
+                  <td>{{ p.descripcion || p.concepto }}</td>
+                  <td class="num">{{ p.pendiente | currency }}</td>
+                  <td class="num">{{ p.aplicado | currency }}</td>
+                  <td>{{ p.aplicado > 0 ? mesesCubiertos(p) : '' }}</td>
+                  <td>{{ p.estado === 'COMPLETO' ? 'Cubierto' : (p.estado === 'PARCIAL' ? 'Abono parcial' : 'Queda pendiente') }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="hint" *ngIf="reparto.partidas.length === 0">Este usuario no tiene nada pendiente.</p>
+            <p class="hint">
+              Debe en total {{ reparto.totalAdeudado | currency }}; con este pago se aplican {{ reparto.aplicadoTotal | currency }}.
+              <ng-container *ngIf="reparto.interesMoratorio > 0">
+                Además hay {{ reparto.interesMoratorio | currency }} de interés moratorio al día de hoy, que no se aplica con este pago.
+              </ng-container>
+            </p>
+            <p class="aviso-sobrante" *ngIf="reparto.sobrante > 0">
+              Sobran {{ reparto.sobrante | currency }} que no se pudieron aplicar; revisa el monto.
+            </p>
+          </ng-container>
         </mat-card-content>
       </mat-card>
 
@@ -198,7 +254,7 @@
             <mat-label>Fecha comprometida (opcional)</mat-label>
             <input matInput type="date" [(ngModel)]="convenioFechaCompromiso" [ngModelOptions]="{standalone: true}">
           </mat-form-field>
-          <mat-form-field *ngIf="convenioAccion !== ''">
+          <mat-form-field *ngIf="convenioAccion !== ''" style="min-width: 380px;">
             <mat-label>Adeudo del convenio (opcional)</mat-label>
             <input matInput type="number" min="0" [(ngModel)]="convenioAdeudo" [ngModelOptions]="{standalone: true}">
             <mat-hint>Si lo dejas vacío se calcula solo; captúralo si hay que corregirlo</mat-hint>

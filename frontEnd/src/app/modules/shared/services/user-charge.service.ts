@@ -29,6 +29,15 @@ export class UserChargeService {
     return this.http.post(`${BASE}/${aguaUsuarioCargoId}/pagos`, body);
   }
 
+  // Condona (total o parcial) el saldo de un cargo; observaciones obligatorias.
+  addWaiver(aguaUsuarioCargoId: number, body: { monto: number | null; observaciones: string }): Observable<any> {
+    return this.http.post(`${BASE}/${aguaUsuarioCargoId}/condonaciones`, body);
+  }
+
+  deactivateWaiver(condonacionId: number): Observable<any> {
+    return this.http.put(`${BASE}/condonaciones/${condonacionId}/deactivate`, {});
+  }
+
   // Todos los cargos (multas, recargos, etc.) de todos los usuarios de un
   // grupo -- para verlos juntos sin entrar usuario por usuario.
   getChargesByGrupo(grupoId: number): Observable<any> {

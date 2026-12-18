@@ -37,6 +37,15 @@ export class FeeService {
     return this.http.put(`${BASE}/${cuotaId}/deactivate`, {});
   }
 
+  // Apertura de año: cuotas que se ocupan y no tienen monto del año.
+  pendientesAnio(anio: number): Observable<any> {
+    return this.http.get(`${BASE}/anio/${anio}/pendientes`);
+  }
+
+  aplicarAnio(anio: number, items: { cuotaId: number; monto: number }[]): Observable<any> {
+    return this.http.post(`${BASE}/anio/${anio}/aplicar`, items);
+  }
+
   deactivateAmount(cuotaId: number, cuotaMontoId: number): Observable<any> {
     return this.http.put(`${BASE}/${cuotaId}/amounts/${cuotaMontoId}/deactivate`, {});
   }

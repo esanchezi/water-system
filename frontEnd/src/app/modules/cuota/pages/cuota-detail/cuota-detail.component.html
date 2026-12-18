@@ -1,11 +1,14 @@
 <mat-card>
   <mat-card-header>
-    <mat-card-title>{{ fee.uso.nombre }} — {{ fee.userType.nombre }}</mat-card-title>
+    <mat-card-title>{{ fee.uso?.nombre }} — {{ fee.userType?.nombre }}</mat-card-title>
     <mat-card-subtitle *ngIf="fee?.observaciones">{{ fee.observaciones }}</mat-card-subtitle>
   </mat-card-header>
 
   <mat-card-content>
     <div class="actions">
+      <button mat-stroked-button color="primary" type="button" (click)="volverACuotas()">
+        <mat-icon>arrow_back</mat-icon> Volver a Cuotas
+      </button>
       <button mat-raised-button color="primary" (click)="openAddAmount()">
         <mat-icon>add</mat-icon> Agregar monto por año
       </button>

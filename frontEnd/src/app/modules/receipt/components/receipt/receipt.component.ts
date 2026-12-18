@@ -8,6 +8,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar, MatSnackBarRef, SimpleSnackBar } from '@angular/material/snack-bar';
 import { NewReceiptComponent } from '../new-receipt/new-receipt.component';
 import { ReceiptCancelledComponent } from '../receipt-cancelled/receipt-cancelled.component';
+import { ReciboTicketComponent } from '../../../shared/components/recibo-ticket/recibo-ticket.component';
 
 // Catálogo de "Tipo pago" (mismo id que usa la captura de recibo).
 const CATALOGO_TIPO_PAGO_ID = 4;
@@ -288,6 +289,14 @@ export class ReceiptComponent implements OnInit {
       } else if (result == 2) {
         this.openSnackBar('Error al actualizar el recibo', 'Error');
       }
+    });
+  }
+
+  // Vista previa del ticket de 80 mm de un recibo ya capturado (sale como COPIA).
+  reimprimir(recibo: WaterReceiptModel): void {
+    this.dialog.open(ReciboTicketComponent, {
+      width: '420px',
+      data: { recibo, copia: true }
     });
   }
 
