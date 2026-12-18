@@ -1,0 +1,56 @@
+<div style="padding:16px">
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    <h2 style="display:flex;align-items:center;gap:8px;margin:0"><mat-icon style="color:#1565c0">event_repeat</mat-icon> Apertura de año</h2>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:140px;margin-left:auto">
+      <mat-label>Año</mat-label>
+      <mat-select [(ngModel)]="anio" (selectionChange)="cargar()">
+        <mat-option *ngFor="let a of anios" [value]="a">{{ a }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+  </div>
+
+  <p style="opacity:.8;margin:8px 0 12px">
+    Una cuota sin monto del {{ anio }} <strong>no genera adeudo</strong> ese año. Aquí aparecen las cuotas que se
+    ocupan (con usuarios) y todavía no lo tienen. Los montos son <strong>anuales</strong>; por defecto se propone el
+    del último año.
+  </p>
+
+  <p *ngIf="cargando">Cargando...</p>
+  <div *ngIf="!cargando && !filas.length" style="padding:14px;border-radius:10px;background:#e8f5e9;color:#2e7d32">
+    <mat-icon style="vertical-align:middle">check_circle</mat-icon>
+    Todas las cuotas en uso ya tienen monto del {{ anio }}.
+  </div>
+
+  <ng-container *ngIf="filas.length">
+    <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+      <button mat-stroked-button (click)="mantenerTodas()"><mat-icon>content_copy</mat-icon> Mantener todas (monto del último año)</button>
+      <span style="margin-left:auto;align-self:center;opacity:.8">{{ seleccionadas.length }} de {{ filas.length }} listas para guardar</span>
+    </div>
+    <table style="width:100%;border-collapse:collapse">
+      <tr style="text-align:left;border-bottom:2px solid #1565c0">
+        <th style="padding:8px;width:48px"></th>
+        <th style="padding:8px">Cuota</th>
+        <th style="padding:8px">Usuarios</th>
+        <th style="padding:8px">Último monto</th>
+        <th style="padding:8px">Monto {{ anio }} (anual)</th>
+      </tr>
+      <tr *ngFor="let f of filas" style="border-bottom:1px solid #0002">
+        <td style="padding:8px"><mat-checkbox color="primary" [(ngModel)]="f.incluir"></mat-checkbox></td>
+        <td style="padding:8px"><strong>{{ f.nombre }}</strong><span *ngIf="f.esNivel" style="margin-left:6px;font-size:.8em;color:#6a1b9a">nivel de local</span></td>
+        <td style="padding:8px">{{ f.usuarios }}</td>
+        <td style="padding:8px"><span *ngIf="f.ultimoMonto != null">${{ f.ultimoMonto | number:'1.0-0' }} <span style="opacity:.6">({{ f.ultimoAnio }})</span></span><span *ngIf="f.ultimoMonto == null" style="opacity:.6">Sin monto anterior</span></td>
+        <td style="padding:8px">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:160px">
+            <input matInput type="number" min="0" [(ngModel)]="f.monto" (ngModelChange)="f.incluir = f.monto != null" />
+            <span matTextPrefix>$&nbsp;</span>
+          </mat-form-field>
+        </td>
+      </tr>
+    </table>
+    <div style="margin-top:14px;text-align:right">
+      <button mat-flat-button color="primary" [disabled]="!seleccionadas.length || guardando" (click)="guardar()">
+        <mat-icon>save</mat-icon> Guardar montos del {{ anio }}
+      </button>
+    </div>
+  </ng-container>
+</div>

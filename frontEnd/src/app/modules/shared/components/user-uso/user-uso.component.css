@@ -1,1 +1,8 @@
-/* Sin estilos propios por ahora -- hereda el look del contenedor donde se use. */
+/* Solo el ritmo de la seccion; las tarjetas y el local ligado son componentes propios. */
+.uso-titulo { font-weight: 600; margin: 16px 0 8px; color: #37474f; }
+.chip-grupo { padding: 4px 12px; border-radius: 14px; background: #f3e5f5; color: #6a1b9a; font-weight: 600; }
+
+/* Dos columnas que se apilan en pantallas angostas. */
+.uso-fila { display: flex; flex-wrap: wrap; gap: 8px 32px; align-items: flex-start; }
+.uso-col { flex: 1 1 460px; min-width: 0; }
+.uso-col-ancha { flex: 2 1 640px; } /* tres tarjetas necesitan mas ancho */

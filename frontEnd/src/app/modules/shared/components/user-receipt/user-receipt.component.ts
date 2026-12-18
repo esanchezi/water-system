@@ -8,6 +8,12 @@ import { WaterReceiptModel } from '../../models/WaterReceipt.model';
 import { WaterUserModel } from '../../models/WaterUser.model';
 import { CatalogData, CatalogOptionModel } from 'src/app/modules/shared/models/Catalog.model';
 import { NewReceiptComponent } from 'src/app/modules/receipt/components/new-receipt/new-receipt.component';
+import { ReciboTicketComponent } from '../recibo-ticket/recibo-ticket.component';
+import { imprimirEnIframe } from '../../utils/imprimir';
+import { armarHistorialHtml, ESTILO_HISTORIAL } from './historial-recibos.html';
+import { armarEstadoCuentaHtml, ESTILO_ESTADO_CUENTA } from './estado-cuenta.html';
+import { catchError, forkJoin, of } from 'rxjs';
+import { AjusteLuzService } from '../../services/ajuste-luz.service';
 
 @Component({
   selector: 'app-user-receipt',
@@ -32,6 +38,7 @@ export class UserReceiptComponent {
   @ViewChild(MatPaginator) paginator!: MatPaginator;
 
   private readonly receiptService = inject(ReceiptService);
+  private readonly ajusteLuzService = inject(AjusteLuzService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
@@ -83,6 +90,79 @@ export class UserReceiptComponent {
       } else if (result === 2) {
         this.snackBar.open('No se pudo actualizar el recibo', 'Error', { duration: 3000 });
       }
+    });
+  }
+
+  // Periodo del historial que se imprime en hoja carta: un año o 'todo' (todos
+  // los recibos del usuario). Por default, el año en curso.
+  periodoHistorial: number | 'todo' = new Date().getFullYear();
+
+  // Años con recibos (más reciente primero) para elegir; siempre incluye el actual.
+  get aniosHistorial(): number[] {
+    const anios = new Set<number>([new Date().getFullYear()]);
+    (this.dataSource.data as any[]).forEach(fila => {
+      const a = Number(String(fila.recibo?.fecha || '').substring(0, 4));
+      if (a) anios.add(a);
+    });
+    return [...anios].sort((a, b) => b - a);
+  }
+
+  // Hoja carta con los recibos del usuario de ese año, o todos -- el soporte en
+  // papel para el expediente, pensado para imprimirse una vez al año.
+  imprimirHistorial(): void {
+    if (!this.usuario) return;
+    const periodo = this.periodoHistorial;
+    const recibos = this.recibosDelPeriodo(periodo);
+    if (recibos.length === 0) {
+      this.snackBar.open(periodo === 'todo' ? 'El usuario no tiene recibos para imprimir' : `No hay recibos de ${periodo} para imprimir`, 'OK', { duration: 3000 });
+      return;
+    }
+    const etiqueta = periodo === 'todo' ? 'completo' : String(periodo);
+    imprimirEnIframe(`Historial ${this.usuario.noUsuario} - ${etiqueta}`,
+      armarHistorialHtml(this.usuario, periodo === 'todo' ? null : periodo, recibos), ESTILO_HISTORIAL);
+  }
+
+  // Estado de cuenta en hoja carta: pagos con fecha por año (según el periodo
+  // elegido) y el saldo pendiente de hoy.
+  imprimirEstadoCuenta(): void {
+    if (!this.usuario) return;
+    const periodo = this.periodoHistorial;
+    const recibos = this.recibosDelPeriodo(periodo);
+    if (recibos.length === 0) {
+      this.snackBar.open(periodo === 'todo' ? 'El usuario no tiene pagos para el estado de cuenta' : `No hay pagos de ${periodo} para el estado de cuenta`, 'OK', { duration: 3000 });
+      return;
+    }
+    // Si falla alguna consulta, el documento sale igual (con un aviso en el saldo o
+    // sin la sección de condonaciones y cortes).
+    forkJoin({
+      saldo: this.receiptService.saldoUsuario(Number(this.usuario.noUsuario)).pipe(catchError(() => of(null))),
+      condonaciones: this.ajusteLuzService.condonaciones(this.usuario.noUsuario).pipe(catchError(() => of(null))),
+      cortes: this.ajusteLuzService.cortes(this.usuario.noUsuario).pipe(catchError(() => of(null)))
+    }).subscribe(({ saldo, condonaciones, cortes }) => {
+      const etiqueta = periodo === 'todo' ? 'completo' : String(periodo);
+      imprimirEnIframe(`Estado de cuenta ${this.usuario.noUsuario} - ${etiqueta}`,
+        armarEstadoCuentaHtml(this.usuario, periodo === 'todo' ? null : periodo, recibos, saldo,
+          { condonaciones: (condonaciones as any)?.data ?? [], cortes: (cortes as any)?.data ?? [] }),
+        ESTILO_HISTORIAL + ESTILO_ESTADO_CUENTA);
+    });
+  }
+
+  // Recibos únicos del periodo (la tabla trae una fila por línea de pago).
+  private recibosDelPeriodo(periodo: number | 'todo'): WaterReceiptModel[] {
+    const porId = new Map<number, WaterReceiptModel>();
+    (this.dataSource.data as any[]).forEach(fila => {
+      const r: WaterReceiptModel = fila.recibo;
+      if (r && (periodo === 'todo' || String(r.fecha).substring(0, 4) === String(periodo))) porId.set(r.aguaReciboId, r);
+    });
+    return [...porId.values()];
+  }
+
+  // Vista previa del ticket de 80 mm del recibo de la fila (sale como COPIA).
+  reimprimir(row: any): void {
+    if (!row?.recibo) return;
+    this.dialog.open(ReciboTicketComponent, {
+      width: '420px',
+      data: { recibo: row.recibo, copia: true }
     });
   }
 

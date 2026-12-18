@@ -25,6 +25,7 @@ public class WaterUserChargeDto implements Serializable {
     private LocalDate fechaAsamblea;
     private String fechaAsambleaStr;
     private List<WaterUserChargePaymentDto> pagos;
+    private List<WaterUserChargeWaiverDto> condonacionesDirectas;
     private Double montoPagado;
     private Double montoCondonado;
     private Double saldo;

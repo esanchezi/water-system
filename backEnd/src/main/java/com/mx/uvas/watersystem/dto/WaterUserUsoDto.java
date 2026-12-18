@@ -17,8 +17,10 @@ public class WaterUserUsoDto implements Serializable {
     private Boolean tieneToma;
     private Boolean habitaDomicilio;
     private Boolean inmuebleRenta;
+    private Boolean inmuebleSinHabitar;
     private Boolean esNegocio;
     private Integer giroNegocioId;
     private Boolean tieneLocal;
+    private Boolean localEnDomicilio;
     private Boolean localRentadoPorUsuario;
 }

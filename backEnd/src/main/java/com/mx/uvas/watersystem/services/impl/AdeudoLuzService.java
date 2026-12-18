@@ -15,6 +15,7 @@ import com.mx.uvas.watersystem.repositories.IRenunciaTemporalRepository;
 import com.mx.uvas.watersystem.repositories.IWaterUserChargeRepository;
 import com.mx.uvas.watersystem.repositories.IWaterUserRepository;
 import com.mx.uvas.watersystem.services.IValorGeneralService;
+import com.mx.uvas.watersystem.utils.AjustesLuz;
 import com.mx.uvas.watersystem.utils.ValorGeneralClave;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -48,7 +49,7 @@ import java.util.stream.Collectors;
 @AllArgsConstructor
 public class AdeudoLuzService {
 
-    private static final Integer CONCEPTO_LUZ_ID = 6;
+    public static final Integer CONCEPTO_LUZ_ID = 6;
 
     // Primer año que se tiene capturado en el sistema -- igual que en todas
     // las consultas SQL que ya se usaban a mano para este mismo cálculo.
@@ -97,7 +98,7 @@ public class AdeudoLuzService {
     // comentario en un SQL guardado que resultó estar mal, nunca se validó
     // contra el catálogo real. Revisar con cuidado antes de confiar en
     // comentarios de queries viejos para IDs de catálogo.
-    private static final Integer CONCEPTO_MTTO_ID = 79;
+    public static final Integer CONCEPTO_MTTO_ID = 79;
     private static final List<Integer> ANIOS_MANTENIMIENTO = List.of(2024, 2025);
 
     private final IWaterUserRepository waterUserRepository;
@@ -108,6 +109,7 @@ public class AdeudoLuzService {
     private final IValorGeneralService valorGeneralService;
     private final IWaterUserChargeRepository waterUserChargeRepository;
     private final IRenunciaTemporalRepository renunciaTemporalRepository;
+    private final AjusteLuzService ajusteLuzService;
 
     // Todos los usuarios activos con adeudo de Luz > 0, desde ANIO_INICIO
     // hasta el año actual -- para la lista de "candidatos" a carta de adeudo.
@@ -258,6 +260,11 @@ public class AdeudoLuzService {
         // pago real, no por el año del ciclo (un usuario puede adelantar o
         // atrasar pagos entre años).
         Map<Integer, WaterReceiptPaymentEntity> ultimoPagoPorUsuario = new HashMap<>();
+        // Cortes (cuota proporcional y sin cuota después del corte) y condonaciones
+        // (año completo, meses o monto): año -> monto condonado, y años con ajuste.
+        AjustesLuz ajustes = ajusteLuzService.cargar(usuarios.stream().map(WaterUserEntity::getAguaUsuarioId).toList());
+        Map<Integer, Map<Integer, Double>> condonadoPorAnioPorUsuario = new HashMap<>();
+        Map<Integer, Set<Integer>> aniosConAjustePorUsuario = new HashMap<>();
 
         for (int anio = anioDesde; anio <= anioHasta; anio++) {
             Set<Integer> usuariosConAnioPagado = waterUserAnnualPaymentRepository
@@ -301,13 +308,23 @@ public class AdeudoLuzService {
                     continue;
                 }
 
+                // Cuota efectiva del año: proporcional a los meses sin corte, menos lo condonado.
+                double cuotaEfectiva = montoCuotaAnio * ajustes.mesesCobrables(user.getAguaUsuarioId(), anio) / 12d;
+                double condonado = Math.min(cuotaEfectiva, ajustes.condonado(user.getAguaUsuarioId(), anio, montoCuotaAnio));
+                if (ajustes.tieneAjuste(user.getAguaUsuarioId(), anio)) {
+                    aniosConAjustePorUsuario.computeIfAbsent(user.getAguaUsuarioId(), k -> new java.util.HashSet<>()).add(anio);
+                }
+                if (condonado > 0) {
+                    condonadoPorAnioPorUsuario.computeIfAbsent(user.getAguaUsuarioId(), k -> new TreeMap<>()).put(anio, condonado);
+                }
+
                 boolean anioPagado = usuariosConAnioPagado.contains(user.getAguaUsuarioId());
                 double montoDeuda;
                 if (anioPagado) {
                     montoDeuda = 0d;
                 } else {
                     double montoPagado = montoPagadoPorUsuario.getOrDefault(user.getAguaUsuarioId(), 0d);
-                    montoDeuda = Math.max(0d, montoCuotaAnio - montoPagado);
+                    montoDeuda = Math.max(0d, cuotaEfectiva - condonado - montoPagado);
                 }
 
                 if (montoDeuda > 0) {
@@ -346,6 +363,9 @@ public class AdeudoLuzService {
             dto.setDomicilioToma(buildDomicilio(user));
             dto.setPeriodosAdeudados(periodos);
             dto.setPeriodosAdeudadosTexto(formatearDesglosePorAnio(montoPorAnioPorUsuario.get(user.getAguaUsuarioId())));
+            dto.setLuzPorAnio(montoPorAnioPorUsuario.get(user.getAguaUsuarioId()));
+            dto.setLuzCondonadaPorAnio(condonadoPorAnioPorUsuario.get(user.getAguaUsuarioId()));
+            dto.setAniosConAjuste(aniosConAjustePorUsuario.get(user.getAguaUsuarioId()));
             dto.setAdeudoTotal(totalPorUsuario.getOrDefault(user.getAguaUsuarioId(), 0d));
 
             WaterReceiptPaymentEntity ultimoPago = ultimoPagoPorUsuario.get(user.getAguaUsuarioId());

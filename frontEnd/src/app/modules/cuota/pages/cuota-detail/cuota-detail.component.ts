@@ -1,5 +1,5 @@
 import { Component, inject, OnInit, ViewChild } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatPaginator } from '@angular/material/paginator';
 import { MatTableDataSource } from '@angular/material/table';
 import { MatDialog } from '@angular/material/dialog';
@@ -16,6 +16,7 @@ import Swal from 'sweetalert2';
 export class CuotaDetailComponent implements OnInit {
 
   private readonly route       = inject(ActivatedRoute);
+  private readonly router      = inject(Router);
   private readonly dialog      = inject(MatDialog);
   private readonly feeService  = inject(FeeService);
 
@@ -32,6 +33,10 @@ export class CuotaDetailComponent implements OnInit {
       this.fee = JSON.parse(raw);
       this.loadAmounts();
     }
+  }
+
+  volverACuotas(): void {
+    this.router.navigate(['dashboard/cuotaList']);
   }
 
   // Vuelve a pedir el listado completo de cuotas para refrescar esta

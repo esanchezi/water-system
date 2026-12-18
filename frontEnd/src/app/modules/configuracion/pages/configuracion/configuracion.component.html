@@ -30,5 +30,21 @@
         Guardar
       </button>
     </div>
+
+    <mat-divider></mat-divider>
+
+    <h4>Teléfono o contacto del comité</h4>
+    <p class="hint">Se imprime en el encabezado del ticket de recibo. Déjalo vacío si no quieres que salga.</p>
+    <div class="fila">
+      <mat-form-field appearance="fill">
+        <mat-label>Teléfono / contacto</mat-label>
+        <input matInput [(ngModel)]="telefonoComite" [disabled]="bloqueado" placeholder="Ej. Tel. 449 000 0000">
+      </mat-form-field>
+      <button mat-raised-button color="primary"
+              (click)="guardarTelefonoComite()"
+              [disabled]="bloqueado || guardandoTelefono">
+        Guardar
+      </button>
+    </div>
   </mat-card-content>
 </mat-card>

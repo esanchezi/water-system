@@ -29,6 +29,7 @@ public class MapaCasasService {
     private final IWaterHouseRepository houseRepository;
     private final IPreregistroUsuarioRepository preregistroRepository;
     private final com.mx.uvas.watersystem.repositories.IWaterHouseFotoRepository fotoRepository;
+    private final com.mx.uvas.watersystem.repositories.IUsuarioNegocioRepository negocioRepository;
 
     // Todas las casas con coordenadas. Estado: DEBE / CORRIENTE (hay usuario
     // registrado, N usuario != 0) o SIN_USUARIO. Además se listan los
@@ -69,6 +70,18 @@ public class MapaCasasService {
                 if (prev == null || fotoMasNueva(f, prev)) fotoActual.put(cid, f);
             }
 
+            // Negocios con cuota por casa (el negocio es un usuario ligado a la casa).
+            Map<Integer, Integer> negociosPorCasa = new HashMap<>();
+            Map<Integer, Integer> negociosEnCasa = new HashMap<>();
+            for (var n : negocioRepository.findByEstatus(1)) {
+                if (n.getCasa() != null) {
+                    negociosPorCasa.merge(n.getCasa().getCasaId(), 1, Integer::sum);
+                    if (n.getLat() == null || n.getLng() == null) {
+                        negociosEnCasa.merge(n.getCasa().getCasaId(), 1, Integer::sum);
+                    }
+                }
+            }
+
             for (WaterHouseEntity h : houseRepository.findAllByOrderByCatCalle_NombreAscLadoAscCasaNoAsc()) {
                 if (h.getLat() == null || h.getLng() == null) continue;
                 Integer id = h.getCasaId();
@@ -78,6 +91,8 @@ public class MapaCasasService {
 
                 MapaCasaDto d = new MapaCasaDto();
                 d.setCasaId(id);
+                d.setNegocios(negociosPorCasa.getOrDefault(id, 0));
+                d.setNegociosEnCasa(negociosEnCasa.getOrDefault(id, 0));
                 var fa = fotoActual.get(id);
                 if (fa != null) {
                     d.setFotoActualId(fa.getFotoId());

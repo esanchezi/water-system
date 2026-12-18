@@ -1,13 +1,16 @@
-import { Component, EventEmitter, inject, NgZone, OnInit, Output, ViewChild } from '@angular/core';
+import { Component, EventEmitter, inject, Input, NgZone, OnInit, Output, ViewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
+import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { HouseNewComponent } from '../house-new/house-new.component';
+import { NegocioNuevoComponent } from '../../components/negocio-nuevo/negocio-nuevo.component';
 import { GoogleMap, MapInfoWindow, MapMarker } from '@angular/google-maps';
 import { CasaFotoService } from 'src/app/modules/shared/services/casa-foto.service';
 import { CatalogService } from 'src/app/modules/shared/services/catalog.service';
 import { CatalogOptionModel } from 'src/app/modules/shared/models/Catalog.model';
 import Swal from 'sweetalert2';
+import { NegocioService } from 'src/app/modules/shared/services/negocio.service';
 import { PuntoReferenciaModel, PuntoReferenciaService, TipoPunto } from 'src/app/modules/shared/services/punto-referencia.service';
 import { environment } from 'src/environments/environment';
 
@@ -24,8 +27,10 @@ interface MapaCasa {
   estado: 'DEBE' | 'CORRIENTE' | 'SIN_USUARIO' | 'TERRENO';
   corte?: boolean;
   sinToma?: boolean;
-  tipo?: 'CASA' | 'TERRENO';
+  tipo?: 'CASA' | 'TERRENO' | 'LOCAL' | 'INSTITUCION';
   sinTomaTotal?: boolean;
+  negocios?: number;
+  negociosEnCasa?: number;
   fotoActualId?: number;
   fotoActualFecha?: string;
   pendientesRegistro: { nombre: string; tipo: 'PREREGISTRO' | 'PROPUESTO' }[];
@@ -44,6 +49,7 @@ export class HouseMapComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly catalogService = inject(CatalogService);
   private readonly casaFotoService = inject(CasaFotoService);
+  private readonly negocioService = inject(NegocioService);
 
   // Miniaturas de la foto actual de cada casa (se cargan al abrir el globo).
   fotoUrls: Record<number, string> = {};
@@ -125,6 +131,58 @@ export class HouseMapComponent implements OnInit {
     this.zone.run(() => this.verCasa.emit(casaId));
   }
 
+  // ---- Nuevo negocio desde la barra: se elige la casa y se abre el diálogo ----
+  eligiendoCasaNegocio = false;
+  negocioCasaCtrl = new FormControl('');
+  casasNegocio: MapaCasa[] = [];
+  displayVacio = (): string => '';
+
+  private initBusquedaNegocio = (() => {
+    setTimeout(() => this.negocioCasaCtrl.valueChanges.subscribe(v => {
+      const t = this.norm(typeof v === 'string' ? v : '');
+      if (t.length < 1) { this.casasNegocio = []; return; }
+      const palabras = t.split(/\s+/).filter(Boolean);
+      this.casasNegocio = this.casas.filter(c => {
+        const texto = this.norm(`${c.calle || ''} ${c.casaTexto} ${c.nombre || ''} ${c.usuarios.map(u => u.nombre + ' ' + u.noUsuario).join(' ')}`);
+        return palabras.every(p => texto.includes(p));
+      }).slice(0, 15);
+    }));
+    return true;
+  })();
+
+  elegirCasaNegocio(c: MapaCasa): void {
+    this.cancelarNegocio();
+    this.center = { lat: c.lat, lng: c.lng };
+    this.zoom = 19;
+    this.agregarNegocio(c);
+  }
+
+  cancelarNegocio(): void {
+    this.eligiendoCasaNegocio = false;
+    this.negocioCasaCtrl.setValue('', { emitEvent: false });
+    this.casasNegocio = [];
+  }
+
+  // Alta de negocio ligado a la casa seleccionada (el globo de Google vive fuera de Angular: zone.run).
+  agregarNegocio(c: MapaCasa): void {
+    this.zone.run(() => {
+      this.dialog.open(NegocioNuevoComponent, {
+        width: '720px', maxWidth: '95vw',
+        data: {
+          casaId: c.casaId,
+          casaTexto: `${c.calle || ''} #${c.casaTexto}`.trim(),
+          lat: c.lat, lng: c.lng,
+          usuarios: c.usuarios.filter(u => !u.baja).map(u => ({ aguaUsuarioId: u.aguaUsuarioId, noUsuario: u.noUsuario, nombre: u.nombre }))
+        }
+      }).afterClosed().subscribe(ok => {
+        if (ok) {
+          this.cargarCasas();
+          Swal.fire({ icon: 'success', title: 'Negocio guardado', timer: 1500, showConfirmButton: false });
+        }
+      });
+    });
+  }
+
   @ViewChild(MapInfoWindow) infoWindow!: MapInfoWindow;
   @ViewChild(GoogleMap) map!: GoogleMap;
 
@@ -133,7 +191,7 @@ export class HouseMapComponent implements OnInit {
   mapOptions: google.maps.MapOptions = { mapTypeControl: true, zoomControl: true, streetViewControl: true };
 
   casas: MapaCasa[] = [];
-  filtro: 'TODAS' | 'DEBEN' | 'CORRIENTE' | 'SIN_USUARIO' | 'PENDIENTES' | 'TERRENOS' | 'CORTES' | 'SIN_TOMA' = 'TODAS';
+  filtro: 'TODAS' | 'DEBEN' | 'CORRIENTE' | 'SIN_USUARIO' | 'PENDIENTES' | 'TERRENOS' | 'CORTES' | 'SIN_TOMA' | 'NEGOCIOS' | 'INSTITUCIONES' = 'TODAS';
   cargando = true;
   errorMapa = '';
   seleccionada: MapaCasa | null = null;
@@ -142,12 +200,18 @@ export class HouseMapComponent implements OnInit {
   private iconos: Record<string, google.maps.Icon> = {};
 
   // Pin de mapa con casita adentro (techo, puerta y ventana), rojo o verde.
-  private crearIcono(color: string, pendiente: boolean, sinToma: boolean = false, lote: boolean = false): google.maps.Icon {
+  private crearIcono(color: string, pendiente: boolean, sinToma: boolean = false, lote: boolean = false, negocio: boolean = false, local: boolean = false, institucion: boolean = false): google.maps.Icon {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="52" viewBox="0 0 40 52">' +
       '<defs><filter id="s" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-opacity="0.35"/></filter></defs>' +
       `<path filter="url(#s)" d="M20 2C10.6 2 3 9.4 3 18.6 3 30.5 20 48 20 48s17-17.5 17-29.4C37 9.4 29.4 2 20 2z" fill="${color}" stroke="#ffffff" stroke-width="2"/>` +
       '<circle cx="20" cy="18.5" r="12.5" fill="#ffffff"/>' +
-      (lote
+      (institucion
+        // Espacio publico / institucion (escuela, kinder): edificio con fronton y columnas.
+        ? `<path d="M20 8.5l9.5 4.5H10.5z" fill="${color}"/><rect x="11.5" y="14" width="2.6" height="9" fill="${color}"/><rect x="16.7" y="14" width="2.6" height="9" fill="${color}"/><rect x="21.9" y="14" width="2.6" height="9" fill="${color}"/><rect x="26" y="14" width="2.6" height="9" fill="${color}"/><rect x="10" y="24" width="20" height="2.4" fill="${color}"/>`
+        : local
+        // Local / negocio (no es casa): tiendita en el color del estado de pago.
+        ? `<path d="M11.5 15l2-5.5h13l2 5.5z" fill="${color}"/><rect x="12.5" y="15.5" width="15" height="10" fill="${color}"/><rect x="17.5" y="19.5" width="5" height="6" fill="#ffffff"/>`
+        : lote
         // Terreno con toma: el lote (cuadro punteado y cerca) en el color del estado.
         ? `<rect x="10.5" y="11" width="19" height="15" fill="#ffffff" stroke="${color}" stroke-width="1.8" stroke-dasharray="3 2"/>` +
           `<path d="M13 22l3-4 3 3 3-5 5 6z" fill="${color}" opacity=".7"/>`
@@ -157,6 +221,8 @@ export class HouseMapComponent implements OnInit {
       (pendiente ? '<circle cx="31" cy="9" r="8" fill="#ff9800" stroke="#ffffff" stroke-width="2"/><text x="31" y="13" text-anchor="middle" font-size="11" font-weight="bold" font-family="Arial" fill="#ffffff">!</text>' : '') +
       // Sin toma: insignia azul con gota tachada, abajo a la izquierda.
       (sinToma ? '<circle cx="9" cy="32" r="8" fill="#0277bd" stroke="#ffffff" stroke-width="2"/><path d="M9 26.5c-2.4 3-3.6 4.6-3.6 6.2a3.6 3.6 0 007.2 0c0-1.6-1.2-3.2-3.6-6.2z" fill="#ffffff"/><path d="M4.5 37.5l9-11" stroke="#0277bd" stroke-width="3" stroke-linecap="round"/><path d="M4.5 37.5l9-11" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round"/>' : '') +
+      // Negocio: insignia morada con tiendita, abajo a la derecha.
+      (negocio ? '<circle cx="32" cy="34" r="9" fill="#6a1b9a" stroke="#ffffff" stroke-width="2"/><path d="M27 31l1.2-3.5h7.6L37 31z" fill="#ffffff"/><rect x="27.5" y="31.5" width="9" height="6" fill="#ffffff"/><rect x="30.5" y="33.5" width="3" height="4" fill="#6a1b9a"/>' : '') +
       '</svg>';
     return {
       url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg),
@@ -181,6 +247,12 @@ export class HouseMapComponent implements OnInit {
   }
 
   icono(c: MapaCasa): google.maps.Icon {
+    if (c.tipo === 'LOCAL' || c.tipo === 'INSTITUCION') {
+      const inst = c.tipo === 'INSTITUCION';
+      const col = c.corte ? '#111111' : c.estado === 'DEBE' ? '#d32f2f' : c.estado === 'CORRIENTE' ? '#2e7d32' : '#757575';
+      const kl = c.tipo + col + ((c.pendientesRegistro || []).length > 0);
+      return this.iconos[kl] ??= this.crearIcono(col, (c.pendientesRegistro || []).length > 0, false, false, false, !inst, inst);
+    }
     const lote = c.tipo === 'TERRENO';
     // Terreno sin toma (sin usuarios, o sus usuarios no tienen toma): lote arena.
     if (c.estado === 'TERRENO' || (lote && c.sinTomaTotal)) return this.iconos['terreno'] ??= this.crearIconoTerreno();
@@ -191,8 +263,9 @@ export class HouseMapComponent implements OnInit {
       : c.corte ? '#111111' : c.estado === 'DEBE' ? '#d32f2f' : c.estado === 'CORRIENTE' ? '#2e7d32' : '#757575';
     const pend = (c.pendientesRegistro || []).length > 0;
     const st = false;   // sin insignia: el SIN TOMA de cada usuario se ve en el globo
-    const k = color + pend + st + lote;
-    return this.iconos[k] ??= this.crearIcono(color, pend, st, lote);
+    const neg = (c.negociosEnCasa || 0) > 0 && (c.tipo as string) !== 'LOCAL';
+    const k = color + pend + st + lote + neg;
+    return this.iconos[k] ??= this.crearIcono(color, pend, st, lote, neg);
   }
 
   // ---- Búsqueda por persona o grupo (cuántas tomas paga) ----
@@ -300,6 +373,8 @@ export class HouseMapComponent implements OnInit {
         case 'SIN_USUARIO': return c.estado === 'SIN_USUARIO';
         case 'SIN_TOMA': return this.esCasaSinToma(c);
         case 'CORTES': return !!c.corte;
+        case 'INSTITUCIONES': return c.tipo === 'INSTITUCION';
+        case 'NEGOCIOS': return c.tipo === 'LOCAL';   // solo locales: casas marcadas como Local (los demas locales salen como pin aparte)
         case 'TERRENOS': return this.esTerreno(c);
         case 'PENDIENTES': return (c.pendientesRegistro || []).length > 0;
         default: return true;
@@ -312,6 +387,29 @@ export class HouseMapComponent implements OnInit {
   private esCasaSinToma(c: MapaCasa): boolean { return c.tipo !== 'TERRENO' && c.estado !== 'TERRENO' && !!c.sinTomaTotal; }
   private esTerreno(c: MapaCasa): boolean { return c.tipo === 'TERRENO' || c.estado === 'TERRENO'; }
   get totalSinToma(): number { return this.casas.filter(c => this.esCasaSinToma(c)).length; }
+  private get idsCasasLocal(): Set<number> { return new Set(this.casas.filter(c => c.tipo === 'LOCAL').map(c => c.casaId)); }
+  get totalNegocios(): number { return this.casas.filter(c => c.tipo === 'LOCAL').length + this.negociosPines.length; }
+
+  // Locales que se dibujan aparte: todos menos los que viven en una casa que ya es de tipo Local (esa ya tiene su pin).
+  private get negociosPines(): any[] {
+    const locales = this.idsCasasLocal;
+    return this.negociosMapa.filter(n => !(n.enCasa && locales.has(n.casaId)));
+  }
+
+  // Pines de locales: con el filtro Negocios se ven todos; en los demas filtros solo los que tienen punto propio
+  // (los de dentro de la casa se ven como insignia en ella).
+  private _nk = '';
+  private _nv: any[] = [];
+  get negociosVisibles(): any[] {
+    const k = this.filtro + '|' + this.verNegocios + '|' + this.negociosMapa.length + '|' + this.casas.length;
+    if (k !== this._nk) {
+      this._nk = k;
+      this._nv = this.filtro === 'NEGOCIOS' ? this.negociosPines
+        : (this.verNegocios && this.filtro !== 'INSTITUCIONES') ? this.negociosMapa.filter(n => !n.enCasa) : [];
+    }
+    return this._nv;
+  }
+  get totalInstituciones(): number { return this.casas.filter(c => c.tipo === 'INSTITUCION').length; }
   get totalCortes(): number { return this.casas.filter(c => c.corte).length; }
   get totalTerrenos(): number { return this.casas.filter(c => this.esTerreno(c)).length; }
   get totalSinUsuario(): number { return this.casas.filter(c => c.estado === 'SIN_USUARIO').length; }
@@ -444,7 +542,11 @@ export class HouseMapComponent implements OnInit {
     });
   }
 
+  // Permite abrir el mapa ya filtrado (p. ej. 'NEGOCIOS' desde Locales y negocios).
+  @Input() filtroInicial: HouseMapComponent['filtro'] | null = null;
+
   ngOnInit(): void {
+    if (this.filtroInicial) this.filtro = this.filtroInicial;
     this.cargarCatalogos();
     this.cargarPuntos();
     this.cargarCasas();
@@ -452,7 +554,54 @@ export class HouseMapComponent implements OnInit {
 
   private centrado = false;
 
+  // ---- Negocios con punto propio (el local está en otra calle que la casa) ----
+  verNegocios = true;
+  negociosMapa: any[] = [];
+  negociosPorCasaId: Record<number, any[]> = {};
+  private iconosNegocio: Record<string, google.maps.Icon> = {};
+
+  private cargarNegociosMapa(): void {
+    this.negocioService.mapa().subscribe({
+      next: (r: any) => {
+        this.negociosMapa = (r?.data || []).map((n: any) => ({ ...n, lat: Number(n.lat), lng: Number(n.lng) }));
+        const por: Record<number, any[]> = {};
+        for (const n of this.negociosMapa) { (por[n.casaId] ||= []).push(n); }
+        this.negociosPorCasaId = por;
+      },
+      error: () => { this.negociosMapa = []; this.negociosPorCasaId = {}; }
+    });
+  }
+
+  iconoDeNegocio(estado?: string): google.maps.Icon {
+    const color = estado === 'DEBE' ? '#d32f2f' : estado === 'AL_CORRIENTE' ? '#2e7d32' : estado === 'BAJA' || estado === 'SIN_USUARIO' || estado === 'NO_APLICA' ? '#757575' : '#6a1b9a';
+    return this.iconosNegocio[color] ??= {
+      url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="52" viewBox="0 0 40 52">' +
+        '<path d="M20 2C10.6 2 3 9.4 3 18.6 3 30.5 20 48 20 48s17-17.5 17-29.4C37 9.4 29.4 2 20 2z" fill="' + color + '" stroke="#ffffff" stroke-width="2"/>' +
+        '<circle cx="20" cy="18.5" r="12.5" fill="#ffffff"/>' +
+        '<path d="M11.5 15l2-5.5h13l2 5.5z" fill="' + color + '"/><rect x="12.5" y="15.5" width="15" height="10" fill="' + color + '"/>' +
+        '<rect x="17.5" y="19.5" width="5" height="6" fill="#ffffff"/></svg>'),
+      scaledSize: new google.maps.Size(34, 44),
+      anchor: new google.maps.Point(17, 43)
+    };
+  }
+
+  // Globo propio del local (no el de la casa): datos del negocio y enlaces a su detalle.
+  negocioSel: any = null;
+
+  verNegocio(n: any): void {
+    this.zone.run(() => this.router.navigate(['dashboard/negocioDetails'], { queryParams: { id: n.negocioId } }));
+  }
+
+  abrirNegocio(marker: MapMarker, n: any): void {
+    this.fijada = true;
+    this.seleccionada = null;
+    this.negocioSel = n;
+    this.abrirGlobo(marker);
+  }
+
   cargarCasas(): void {
+    this.cargarNegociosMapa();
     this.cargando = true;
     this.errorMapa = '';
     this.http.get<any>(`${environment.apiUrl}/mapaCasas`).subscribe({
@@ -539,6 +688,7 @@ export class HouseMapComponent implements OnInit {
 
   hover(marker: MapMarker, c: MapaCasa): void {
     if (this.fijada || this.enVistaCalle) return;
+    this.negocioSel = null;
     this.seleccionada = c;
     this.cargarFoto(c);
     this.abrirGlobo(marker);
@@ -549,13 +699,14 @@ export class HouseMapComponent implements OnInit {
   }
 
   abrir(marker: MapMarker, c: MapaCasa): void {
+    this.negocioSel = null;
     this.fijada = true;
     this.seleccionada = c;
     this.cargarFoto(c);
     this.abrirGlobo(marker);
   }
 
-  cerrado(): void { this.fijada = false; }
+  cerrado(): void { this.fijada = false; this.negocioSel = null; }
 
   verUsuario(aguaUsuarioId: number): void {
     const urlTree = this.router.createUrlTree(['dashboard/detailsUser'], {

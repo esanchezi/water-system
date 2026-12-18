@@ -2,6 +2,7 @@ package com.mx.uvas.watersystem.controller;
 
 import com.mx.uvas.watersystem.dto.WaterUserChargeDto;
 import com.mx.uvas.watersystem.dto.WaterUserChargePaymentDto;
+import com.mx.uvas.watersystem.dto.WaterUserChargeWaiverDto;
 import com.mx.uvas.watersystem.response.WaterUserChargeRestResponse;
 import com.mx.uvas.watersystem.services.IWaterUserChargeService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -44,6 +45,19 @@ public class WaterUserChargeController {
             @PathVariable Integer aguaUsuarioCargoId,
             @RequestBody WaterUserChargePaymentDto request) {
         return waterUserChargeService.addPayment(aguaUsuarioCargoId, request);
+    }
+
+    // Condona (total o parcial) el saldo de un cargo; requiere observaciones.
+    @PostMapping("/{aguaUsuarioCargoId}/condonaciones")
+    public ResponseEntity<WaterUserChargeRestResponse> addWaiver(
+            @PathVariable Integer aguaUsuarioCargoId,
+            @RequestBody WaterUserChargeWaiverDto request) {
+        return waterUserChargeService.addWaiver(aguaUsuarioCargoId, request);
+    }
+
+    @PutMapping("/condonaciones/{condonacionId}/deactivate")
+    public ResponseEntity<WaterUserChargeRestResponse> deactivateWaiver(@PathVariable Integer condonacionId) {
+        return waterUserChargeService.deactivateWaiver(condonacionId);
     }
 
 }

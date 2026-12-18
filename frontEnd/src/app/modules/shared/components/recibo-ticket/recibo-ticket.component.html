@@ -1,0 +1,106 @@
+<h2 mat-dialog-title>
+  Vista previa del recibo {{ recibo.noFolio }}
+  <span class="marca-copia" *ngIf="copia">· reimpresión</span>
+</h2>
+
+<mat-dialog-content class="zona-previa">
+  <p class="ayuda">Así saldrá en el papel de 80 mm.</p>
+
+  <div class="hoja">
+    <div class="ticket-80" #ticket>
+      <div class="centro">
+        <img class="logo" [src]="logo" alt="Logo del comité">
+        <div class="titulo">Comité de Agua Potable</div>
+        <div class="titulo">"Los López"</div>
+        <div class="subtitulo" *ngIf="contacto">{{ contacto }}</div>
+        <div class="subtitulo">Recibo de pago</div>
+        <div class="folio">FOLIO {{ recibo.noFolio }}</div>
+        <div class="copia" *ngIf="copia">COPIA</div>
+        <div class="copia" *ngIf="esCancelado">CANCELADO</div>
+      </div>
+
+      <hr>
+      <div class="fila"><span class="etiqueta">Fecha</span><span class="valor">{{ fecha }}</span></div>
+      <ng-container *ngIf="recibo.waterUser?.noUsuario">
+        <div class="fila"><span class="etiqueta">Usuario</span><span class="valor">{{ recibo.waterUser.noUsuario }}</span></div>
+        <div>{{ nombreUsuario }}</div>
+        <div class="etiqueta" *ngIf="domicilio">Domicilio</div>
+        <div *ngIf="domicilio">{{ domicilio }}</div>
+        <div *ngIf="casa">Casa No. {{ casa }}</div>
+      </ng-container>
+
+      <ng-container *ngIf="!esCancelado && recibo.concepto">
+        <hr>
+        <div class="etiqueta">Concepto</div>
+        <div>{{ recibo.concepto }}</div>
+      </ng-container>
+
+      <ng-container *ngIf="!esCancelado">
+        <hr>
+        <div class="linea" *ngFor="let l of lineas">
+          <div class="fila">
+            <span>{{ l.concepto }}{{ l.anio ? ' ' + l.anio : '' }}</span>
+            <span class="valor">{{ l.monto | currency }}</span>
+          </div>
+          <div class="detalle" *ngIf="l.cargo">{{ l.cargo }}</div>
+        </div>
+        <div *ngIf="lineas.length === 0">{{ recibo.concepto }}</div>
+
+        <hr>
+        <div class="fila total"><span>TOTAL</span><span class="valor">{{ total | currency }}</span></div>
+        <div class="fila" *ngIf="tipoPago"><span class="etiqueta">Forma de pago</span><span class="valor">{{ tipoPago }}</span></div>
+      </ng-container>
+
+      <ng-container *ngIf="recibo.observaciones">
+        <hr>
+        <div>{{ recibo.observaciones }}</div>
+      </ng-container>
+
+      <!-- Saldo pendiente después de este pago (solo en el original) -->
+      <ng-container *ngIf="saldo && !esCancelado">
+        <hr>
+        <div class="centro etiqueta">SALDO PENDIENTE</div>
+        <div class="centro" *ngIf="!debeAlgo">Sin adeudo. ¡Al corriente!</div>
+        <ng-container *ngIf="debeAlgo">
+          <div class="fila" *ngFor="let f of filas(saldo.luzPorAnio)"><span>Luz {{ f.anio }}</span><span class="valor">{{ f.monto | currency }}</span></div>
+          <div class="fila" *ngFor="let f of filas(saldo.mantenimientoPorAnio)"><span>Mantenimiento {{ f.anio }}</span><span class="valor">{{ f.monto | currency }}</span></div>
+          <div class="linea" *ngFor="let c of saldo.cargos">
+            <div class="fila"><span>{{ c.concepto }}</span><span class="valor">{{ c.saldo | currency }}</span></div>
+            <div class="detalle" *ngIf="c.descripcion">{{ c.descripcion }}</div>
+          </div>
+          <div class="fila etiqueta"><span>DEBE</span><span class="valor">{{ saldo.total | currency }}</span></div>
+          <div class="detalle" *ngIf="saldo.interesMoratorio > 0">Más interés moratorio al día de hoy, a calcular en caja.</div>
+        </ng-container>
+      </ng-container>
+
+      <!-- Convenio / acuerdo hecho al cobrar -->
+      <ng-container *ngIf="convenio && !esCancelado">
+        <hr>
+        <div class="etiqueta">CONVENIO</div>
+        <div class="fila" *ngIf="convenio.fechaCompromiso"><span>Compromiso de pago</span><span class="valor">{{ fechaCorta(convenio.fechaCompromiso) }}</span></div>
+        <div class="fila" *ngIf="convenio.adeudo"><span>Adeudo convenido</span><span class="valor">{{ convenio.adeudo | currency }}</span></div>
+        <div class="aviso-texto" *ngIf="convenio.comentario">{{ convenio.comentario }}</div>
+      </ng-container>
+
+      <!-- Avisos generales pendientes que se entregan con este recibo -->
+      <ng-container *ngFor="let a of avisos">
+        <hr>
+        <div class="centro etiqueta">AVISO: {{ a.titulo }}</div>
+        <div class="aviso-texto" *ngIf="a.texto">{{ a.texto }}</div>
+      </ng-container>
+
+      <hr>
+      <div class="centro pie">
+        <div>Conserve este comprobante.</div>
+        <div>¡Gracias por su pago!</div>
+      </div>
+    </div>
+  </div>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button (click)="cerrar()">Cerrar</button>
+  <button mat-raised-button color="primary" (click)="imprimir()">
+    <mat-icon>print</mat-icon> Imprimir
+  </button>
+</mat-dialog-actions>

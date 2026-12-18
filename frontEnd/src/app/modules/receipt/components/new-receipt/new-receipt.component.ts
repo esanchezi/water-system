@@ -1,11 +1,13 @@
 import { Component, Inject, OnInit, Optional, inject } from '@angular/core';
 import { FormArray, FormBuilder, FormGroup, Validators } from '@angular/forms';
-import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { ReciboTicketComponent } from 'src/app/modules/shared/components/recibo-ticket/recibo-ticket.component';
 import { CatalogData, CatalogOptionModel } from 'src/app/modules/shared/models/Catalog.model';
 import { CatalogService } from 'src/app/modules/shared/services/catalog.service';
-import { ReceiptService } from 'src/app/modules/shared/services/receipt.service';
+import { CobroSugeridoModel, PartidaCobroModel, ReceiptService } from 'src/app/modules/shared/services/receipt.service';
 
-import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
+import { debounceTime, distinctUntilChanged, catchError } from 'rxjs/operators';
+import { forkJoin, of } from 'rxjs';
 import { UserService } from 'src/app/modules/shared/services/user.service';
 import { WaterUserAnnualPaymentService } from 'src/app/modules/shared/services/water-user-annual-payment.service';
 import { AvisoAdeudoService } from 'src/app/modules/shared/services/aviso-adeudo.service';
@@ -13,6 +15,8 @@ import { AvisoAdeudoModel } from 'src/app/modules/shared/models/AvisoAdeudo.mode
 import { AgreementService } from 'src/app/modules/shared/services/agreement.service';
 import { WaterAgreementModel } from 'src/app/modules/shared/models/WaterAgreement.model';
 import { UserChargeService } from 'src/app/modules/shared/services/user-charge.service';
+import { FeeService } from 'src/app/modules/shared/services/fee.service';
+import { FeeModel } from 'src/app/modules/shared/models/Fee.model';
 import { WaterUserChargeModel } from 'src/app/modules/shared/models/WaterUserCharge.model';
 import { AvisoGeneralEnteradoModel, AvisoGeneralService } from 'src/app/modules/shared/services/aviso-general.service';
 import Swal from 'sweetalert2';
@@ -42,6 +46,7 @@ export class NewReceiptComponent implements OnInit {
   public receiptForm!: FormGroup;
 
   private readonly dialogRef = inject(MatDialogRef);
+  private readonly dialog = inject(MatDialog);
   private readonly fb = inject(FormBuilder);
   private readonly catalogService = inject(CatalogService);
   private readonly receiptService = inject(ReceiptService);
@@ -50,11 +55,18 @@ export class NewReceiptComponent implements OnInit {
   private readonly avisoAdeudoService = inject(AvisoAdeudoService);
   private readonly userChargeService = inject(UserChargeService);
   private readonly agreementService = inject(AgreementService);
+  private readonly feeService = inject(FeeService);
+
+  // Cuota asignada al usuario elegido (ej. "Doméstico · Habitante -- $600 / año
+  // (2026)"), para tenerla a la vista al capturar el recibo.
+  cuotaAsignada = '';
+  private catalogoCuotas: FeeModel[] | null = null;
 
   conceptos: CatalogOptionModel[] = [];
   usuariosFiltrados: any[] = [];
   usuarioSeleccionado: any;
-  years = [2021, 2022, 2023, 2024, 2025, 2026];
+  // De 2021 al año que entra (el adelanto de luz puede dejar pagado el año siguiente).
+  years: number[] = Array.from({ length: new Date().getFullYear() - 2021 + 2 }, (_, i) => 2021 + i);
 
   // Cartas de adeudo ya entregadas al usuario seleccionado que aún no se
   // marcan como atendidas -- se muestran como checklist para poder
@@ -78,6 +90,12 @@ export class NewReceiptComponent implements OnInit {
     this.avisoGeneralService.porUsuario(aguaUsuarioId).subscribe({
       next: (resp: any) => {
         this.avisosGenerales = resp.metadata?.code === '00' ? (resp.data || []).filter((a: any) => !a.enterado) : [];
+        // En un recibo NUEVO, los avisos pendientes del usuario quedan marcados
+        // para entregarse (e imprimirse) con este recibo; se pueden desmarcar.
+        // Al editar no se marca nada para no registrar enterados otra vez.
+        if (!this.esEdicion) {
+          this.avisosGeneralesSel = new Set(this.avisosGenerales.map(a => a.avisoGeneralId));
+        }
       },
       error: () => { this.avisosGenerales = []; }
     });
@@ -176,8 +194,12 @@ export class NewReceiptComponent implements OnInit {
     } else if (this.data?.usuarioPreseleccionado) {
       this.preseleccionarUsuario(this.data.usuarioPreseleccionado);
       this.addMonto();
+      this.sugerirFolio();
+      this.aplicarDefaultsDeFecha();
     } else {
       this.addMonto();
+      this.sugerirFolio();
+      this.aplicarDefaultsDeFecha();
     }
 
     this.montoAplicadoArray.valueChanges.subscribe(() => {
@@ -185,6 +207,292 @@ export class NewReceiptComponent implements OnInit {
     });
 
     this.initUsuarioAutocomplete();
+  }
+
+  // Valores por default de un recibo NUEVO (al editar no se toca nada): fecha
+  // del recibo y fecha de pago de hoy, para que solo falte capturar lo que
+  // paga. El comité y el tipo de pago se eligen al cargar sus catálogos.
+  private aplicarDefaultsDeFecha(): void {
+    const hoy = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    const dia = `${hoy.getFullYear()}-${p(hoy.getMonth() + 1)}-${p(hoy.getDate())}`;
+    this.receiptForm.patchValue({
+      fecha: dia,
+      fechaPago: `${dia}T${p(hoy.getHours())}:${p(hoy.getMinutes())}`
+    }, { emitEvent: false });
+  }
+
+  // Comité: Irma (quien cobra normalmente). Tipo de pago: Efectivo. Se buscan
+  // por nombre en el catálogo y solo se aplican si el campo sigue vacío; se
+  // pueden cambiar en el select.
+  private aplicarDefaultsCatalogo(propiedad: keyof CatalogData): void {
+    if (this.esEdicion) return;
+    if (propiedad === 'cat2' && !this.receiptForm.get('comiteId')?.value) {
+      const irma = this.catalogData.cat2.find(o => (o.nombre || '').trim().toLowerCase() === 'irma');
+      if (irma) this.receiptForm.get('comiteId')?.setValue(irma.catalogoOpcionesId);
+    }
+    if (propiedad === 'cat3' && !this.receiptForm.get('tipoPagoId')?.value) {
+      const efectivo = this.catalogData.cat3.find(o => (o.nombre || '').trim().toLowerCase() === 'efectivo');
+      if (efectivo) this.receiptForm.get('tipoPagoId')?.setValue(efectivo.catalogoOpcionesId);
+    }
+  }
+
+  // ── Cobro por monto con prelación (Art. 22 Bis) ──────────────────────────
+  // Se captura cuánto paga el usuario y el sistema reparte: multas (de la más
+  // vieja a la más nueva), mantenimiento y luz año por año; lo que sobra va
+  // como adelanto de la luz del año que entra. El reparto llena las líneas
+  // del recibo (que se pueden ajustar a mano en casos especiales).
+  montoCobro: number | null = null;
+  reparto: CobroSugeridoModel | null = null;
+  calculandoReparto = false;
+
+  get puedeCobrarPorMonto(): boolean {
+    return !this.esEdicion && !!this.usuarioSeleccionado?.noUsuario;
+  }
+
+  ponerTotalAdeudado(): void {
+    const noUsuario = this.usuarioSeleccionado?.noUsuario;
+    if (!noUsuario) return;
+    this.calculandoReparto = true;
+    this.receiptService.cobro(noUsuario).subscribe({
+      next: (r) => {
+        this.calculandoReparto = false;
+        if (!r.totalAdeudado || r.totalAdeudado <= 0) {
+          this.reparto = r;
+          this.montoCobro = null;
+          Swal.fire({ icon: 'info', title: 'Sin adeudo', text: 'Este usuario no tiene nada pendiente.', confirmButtonText: 'Aceptar' });
+          return;
+        }
+        this.montoCobro = r.totalAdeudado;
+        this.calcularReparto();
+      },
+      error: () => { this.calculandoReparto = false; this.avisarErrorReparto(); }
+    });
+  }
+
+  calcularReparto(): void {
+    const noUsuario = this.usuarioSeleccionado?.noUsuario;
+    const monto = Number(this.montoCobro);
+    if (!noUsuario || !(monto > 0)) {
+      Swal.fire({ icon: 'warning', title: 'Captura el monto', text: 'Escribe cuánto paga el usuario.', confirmButtonText: 'Aceptar' });
+      return;
+    }
+    this.calculandoReparto = true;
+    this.receiptService.cobro(noUsuario, monto).subscribe({
+      next: (r) => {
+        this.calculandoReparto = false;
+        this.reparto = r;
+        this.aplicarRepartoALineas(r);
+      },
+      error: () => { this.calculandoReparto = false; this.avisarErrorReparto(); }
+    });
+  }
+
+  limpiarReparto(): void {
+    this.reparto = null;
+    this.montoCobro = null;
+  }
+
+  // Concepto del recibo para una partida. Luz y mantenimiento traen su id de la
+  // lista de conceptos del recibo. Las multas y cargos (Aviso, etc.) vienen del
+  // catálogo de cargos, que es otro: su id no sirve aquí, así que se busca por
+  // nombre en la lista del recibo -- el del propio cargo, "Proceso de cobranza" (si
+  // se da de alta) o, mientras no exista, "Multa por corte", que es el que se
+  // usa en los folios de aviso.
+  private conceptoIdDePartida(p: PartidaCobroModel): number | '' {
+    if (p.tipo !== 'MULTA') return p.conceptoId ?? '';
+    const norm = (t?: string) => (t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    const lista = this.catalogData.cat1 as CatalogOptionModel[];
+    for (const nombre of [p.concepto, 'Proceso de cobranza', 'Multa por corte']) {
+      const hallado = lista.find(o => norm(o.nombre) === norm(nombre));
+      if (hallado) return hallado.catalogoOpcionesId;
+    }
+    return '';
+  }
+
+  private avisarErrorReparto(): void {
+    Swal.fire({ icon: 'error', title: 'No se pudo calcular el reparto', text: 'Intenta de nuevo o captura las líneas a mano.', confirmButtonText: 'Cerrar' });
+  }
+
+  // Reemplaza las líneas de monto aplicado por las del reparto y propone el
+  // concepto del recibo si está vacío.
+  private aplicarRepartoALineas(r: CobroSugeridoModel): void {
+    const aplicadas = r.partidas.filter(p => p.aplicado > 0);
+    this.montoAplicadoArray.clear();
+    const anioActual = new Date().getFullYear();
+    aplicadas.forEach(p => this.montoAplicadoArray.push(this.fb.group({
+      montoAplicado: [p.aplicado, Validators.required],
+      conceptoIdM: [this.conceptoIdDePartida(p), Validators.required],
+      // Las multas no son de un año en particular: se registran con el año del pago.
+      anio: [p.anio ?? anioActual, Validators.required],
+      cargoALiquidarId: [p.cargoId ?? null]
+    })));
+    if (aplicadas.length === 0) this.addMonto();
+
+    // Concepto = solo la aportación de luz (ej. "Ene-Oct 2026"); las multas y el
+    // mantenimiento van en Observaciones. Si el pago no incluye luz, el concepto
+    // lleva esas partidas (es obligatorio) y Observaciones no se toca.
+    // Si ya editaron a mano un campo no se pisa; si es el texto que puso el reparto
+    // anterior sí se actualiza.
+    const luz = this.resumenLuz(aplicadas);
+    const extras = this.resumenExtras(aplicadas);
+    const nuevoConcepto = luz || extras;
+    const nuevasObservaciones = luz ? extras : '';
+
+    const conceptoCtrl = this.receiptForm.get('concepto');
+    const actual = String(conceptoCtrl?.value ?? '');
+    if (!actual || actual === this.conceptoAutomatico) {
+      this.conceptoAutomatico = nuevoConcepto;
+      conceptoCtrl?.setValue(nuevoConcepto);
+    }
+
+    const observacionesCtrl = this.receiptForm.get('observaciones');
+    const actualObs = String(observacionesCtrl?.value ?? '');
+    if (!actualObs || actualObs === this.observacionesAutomaticas) {
+      this.observacionesAutomaticas = nuevasObservaciones;
+      observacionesCtrl?.setValue(nuevasObservaciones);
+    }
+
+    this.marcarAniosLiquidados(aplicadas);
+  }
+
+  private conceptoAutomatico = '';
+  private observacionesAutomaticas = '';
+
+  // "Años liquidados con este recibo": se tildan solos los años cuya luz queda
+  // cubierta por completo con este pago (un abono parcial NO tilda el año).
+  // Se recalcula cada vez que cambia el reparto, así que si baja el monto el
+  // año deja de estar tildado.
+  private marcarAniosLiquidados(aplicadas: PartidaCobroModel[]): void {
+    this.limpiarAniosMarcados();
+    const liquidados = new Set(aplicadas
+      .filter(p => (p.tipo === 'LUZ' || p.tipo === 'LUZ_ADELANTO') && p.estado === 'COMPLETO' && p.anio != null)
+      .map(p => p.anio as number));
+    this.years.forEach((anio, i) => {
+      if (liquidados.has(anio)) this.aniosPagadosArray.at(i).setValue(true, { emitEvent: false });
+    });
+  }
+
+  private static readonly MESES_CORTO = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+  private static readonly MESES_LARGO = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto',
+    'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+  // Qué meses de la aportación de luz cubre este pago: la cuota mensual es la
+  // anual entre 12 y, con lo ya pagado del año, se sabe desde qué mes empieza.
+  // Si el pago cae en meses exactos -> "Jun-Dic 2026" (un solo mes: "Diciembre
+  // 2026"); si no cuadra o no hay cuota del año -> "A cta 2026".
+  mesesCubiertos(p: PartidaCobroModel): string {
+    if (p.tipo !== 'LUZ' && p.tipo !== 'LUZ_ADELANTO') return '';
+    const cuota = p.cuotaAnual ?? 0;
+    if (cuota > 0 && p.pagadoAntes != null) {
+      const mensual = cuota / 12;
+      const inicio = p.pagadoAntes / mensual;
+      const fin = (p.pagadoAntes + p.aplicado) / mensual;
+      const exacto = (x: number) => Math.abs(x - Math.round(x)) < 0.02;
+      const desde = Math.round(inicio) + 1;
+      const hasta = Math.round(fin);
+      if (exacto(inicio) && exacto(fin) && hasta >= desde && hasta <= 12) {
+        return desde === hasta
+          ? `${NewReceiptComponent.MESES_LARGO[desde - 1]} ${p.anio}`
+          : `${NewReceiptComponent.MESES_CORTO[desde - 1]}-${NewReceiptComponent.MESES_CORTO[hasta - 1]} ${p.anio}`;
+      }
+    }
+    return `A cta ${p.anio}`;
+  }
+
+  // Meses de luz que cubre el pago, año por año ("Ene-Oct 2026 | Ene-Mar 2027").
+  private resumenLuz(partidas: PartidaCobroModel[]): string {
+    return partidas
+      .filter(p => (p.tipo === 'LUZ' || p.tipo === 'LUZ_ADELANTO') && p.anio != null)
+      .sort((a, b) => (a.anio as number) - (b.anio as number))
+      .flatMap(p => this.textoLuz(p))
+      .join(' | ');
+  }
+
+  // Texto de una partida de luz para el concepto. Si el pago no cae en meses
+  // exactos se escribe el monto ("A cta 2025 $723") y, si el año queda con saldo,
+  // lo que resta ("Resta 2025 $277").
+  private textoLuz(p: PartidaCobroModel): string[] {
+    const base = this.mesesCubiertos(p);
+    if (!base.startsWith('A cta')) return [base];
+    const partes = [`${base} ${this.dinero(p.aplicado)}`];
+    const resta = (p.pendiente ?? 0) - p.aplicado;
+    if (resta > 0.009) partes.push(`Resta ${p.anio} ${this.dinero(resta)}`);
+    return partes;
+  }
+
+  // $352 si es entero; $352.50 si trae centavos.
+  private dinero(n: number): string {
+    const v = Math.round(n * 100) / 100;
+    return '$' + (Number.isInteger(v) ? v : v.toFixed(2));
+  }
+
+  // Lo que no es luz: multas/cargos (con su descripción, ej. "Primer aviso de
+  // adeudo -- folio 140") y mantenimiento.
+  private resumenExtras(partidas: PartidaCobroModel[]): string {
+    const partes: string[] = [];
+    const multas = [...new Set(partidas.filter(p => p.tipo === 'MULTA').map(p => p.descripcion || p.concepto))];
+    if (multas.length) partes.push(multas.join(' / '));
+    const mtto = partidas.filter(p => p.tipo === 'MANTENIMIENTO' && p.anio != null).map(p => p.anio as number).sort((a, b) => a - b);
+    if (mtto.length) partes.push(`Mtto ${mtto.length > 1 ? mtto[0] + '-' + mtto[mtto.length - 1] : mtto[0]}`);
+    return partes.join(' | ');
+  }
+
+  etiquetaTipoPartida(p: PartidaCobroModel): string {
+    switch (p.tipo) {
+      case 'MULTA': return 'Multa / cargo';
+      case 'MANTENIMIENTO': return 'Mantenimiento';
+      case 'LUZ_ADELANTO': return 'Adelanto luz';
+      default: return 'Luz';
+    }
+  }
+
+  // Recibo nuevo: el folio se propone solo (el más alto capturado + 1) y se
+  // puede cambiar a mano -- por ejemplo, para capturar un recibo del talonario
+  // con su propio número (ya se avisa si el folio está repetido).
+  private sugerirFolio(): void {
+    this.receiptService.siguienteFolio().subscribe({
+      next: (r) => {
+        if (!this.receiptForm.get('noFolio')?.value) {
+          this.receiptForm.get('noFolio')?.setValue(r.siguienteFolio);
+        }
+      },
+      error: () => { /* si falla, el folio se captura a mano como siempre */ }
+    });
+  }
+
+  // Tras guardar un recibo nuevo desde la ficha del usuario: vista previa del
+  // ticket para imprimirlo en el momento del cobro; al cerrarla se cierra
+  // también la captura (mismo resultado de siempre: 1 = guardado).
+  private mostrarTicket(guardado: any): void {
+    if (!guardado) { this.dialogRef.close(1); return; }
+
+    // Al pie del ticket: lo que aún debe tras este pago y el texto de los
+    // avisos generales pendientes que se entregan con el recibo. Si alguna
+    // consulta falla, el ticket sale igual sin esa parte.
+    const seleccionados = this.avisosGenerales.filter(a => this.avisosGeneralesSel.has(a.avisoGeneralId));
+    const noUsuario = this.usuarioSeleccionado?.noUsuario;
+    // Convenio capturado en este recibo (si se hizo uno), para anotarlo en el ticket.
+    const convenio = this.convenioAccion !== ''
+      ? { fechaCompromiso: this.convenioFechaCompromiso || undefined, adeudo: this.convenioAdeudo, comentario: this.convenioComentario?.trim() || undefined }
+      : null;
+    forkJoin({
+      saldo: noUsuario ? this.receiptService.saldoUsuario(noUsuario).pipe(catchError(() => of(null))) : of(null),
+      avisos: seleccionados.length ? this.avisoGeneralService.listar().pipe(catchError(() => of(null))) : of(null)
+    }).subscribe(({ saldo, avisos }) => {
+      const textos = new Map<number, string>(
+        ((avisos as any)?.data || []).map((a: any) => [a.avisoGeneralId, a.texto] as [number, string]));
+      this.dialog.open(ReciboTicketComponent, {
+        width: '420px',
+        data: {
+          recibo: guardado,
+          nombreUsuario: this.usuarioSeleccionado?.nombreCompleto,
+          saldo,
+          convenio,
+          avisos: seleccionados.map(a => ({ titulo: a.tituloAviso, texto: textos.get(a.avisoGeneralId) }))
+        }
+      }).afterClosed().subscribe(() => this.dialogRef.close(1));
+    });
   }
 
   // Prellena el formulario completo (incluyendo todas las líneas de monto
@@ -202,6 +510,7 @@ export class NewReceiptComponent implements OnInit {
       ? { noUsuario: receipt.waterUser.noUsuario, nombreCompleto, aguaUsuarioId: receipt.waterUser.aguaUsuarioId }
       : null;
     this.cargarAvisosGenerales(receipt.waterUser?.aguaUsuarioId);
+    this.cargarCuotaAsignada(receipt.waterUser?.noUsuario);
     this.cargarAniosPagados(receipt.waterUser?.noUsuario);
     this.cargarCargosPendientes(receipt.waterUser?.noUsuario);
 
@@ -237,6 +546,7 @@ export class NewReceiptComponent implements OnInit {
   // falta usar el buscador.
   private preseleccionarUsuario(usuario: { noUsuario: number; nombreCompleto: string; aguaUsuarioId?: number }): void {
     this.usuarioSeleccionado = usuario;
+    this.cargarCuotaAsignada(usuario?.noUsuario);
     this.cargarAniosPagados(usuario?.noUsuario);
     this.cargarAvisosPendientes(usuario?.aguaUsuarioId);
     this.cargarUltimoRecibo(usuario?.noUsuario);
@@ -418,9 +728,38 @@ export class NewReceiptComponent implements OnInit {
     this.aniosPagadosArray.controls.forEach(c => c.setValue(false, { emitEvent: false }));
   }
 
+  // Cuota que tiene asignada el usuario y su monto del año en curso (o el más
+  // reciente anterior si ese año aún no tiene monto).
+  private cargarCuotaAsignada(noUsuario: any): void {
+    this.cuotaAsignada = '';
+    if (!noUsuario) return;
+    const cuotas$ = this.catalogoCuotas
+      ? of(this.catalogoCuotas)
+      : this.feeService.getFeeAmount().pipe(catchError(() => of(null)));
+    forkJoin({
+      detalle: this.usuarioService.getUserDetails(noUsuario).pipe(catchError(() => of(null))),
+      cuotas: cuotas$
+    }).subscribe(({ detalle, cuotas }: { detalle: any; cuotas: any }) => {
+      const lista: FeeModel[] | null = Array.isArray(cuotas) ? cuotas : (cuotas?.data ?? null);
+      if (lista) this.catalogoCuotas = lista;
+      const cuotaId = detalle?.data?.[0]?.cuotaId;
+      if (!detalle || !lista) return;
+      if (!cuotaId) { this.cuotaAsignada = 'Sin cuota asignada'; return; }
+      const fee = lista.find(f => f.cuotaId === cuotaId);
+      if (!fee) { this.cuotaAsignada = `Cuota #${cuotaId}`; return; }
+      const anio = new Date().getFullYear();
+      const monto = (fee.amount || []).filter(a => a.vigencia <= anio).sort((a, b) => b.vigencia - a.vigencia)[0];
+      const nombre = [fee.uso?.nombre, fee.userType?.nombre].filter(Boolean).join(' · ');
+      this.cuotaAsignada = monto
+        ? `${nombre} -- $${monto.cuota} / año (${monto.vigencia})`
+        : `${nombre} -- sin monto capturado`;
+    });
+  }
+
   onUsuarioSelected(user: any): void {
     if (!this.esEdicion) this.limpiarAniosMarcados();
     this.usuarioSeleccionado = user;
+    this.cargarCuotaAsignada(user?.noUsuario);
     this.cargarAniosPagados(user?.noUsuario);
     // user viene del autocomplete (AguaUsuarioSearchDTO), que ya trae
     // aguaUsuarioId -- no hace falta una consulta aparte para tenerlo.
@@ -598,10 +937,10 @@ export class NewReceiptComponent implements OnInit {
       // a diferencia del flujo general de "Pagos" que se queda abierto
       // para capturar varios recibos de usuarios distintos seguidos.
       this.receiptService.saveReceipt(data).subscribe({
-        next: () => {
+        next: (guardado: any) => {
           this.vincularAvisosSeleccionados();
           this.registrarGenerales(gen);
-          this.dialogRef.close(1);
+          this.mostrarTicket(guardado);
         },
         error: () => this.dialogRef.close(2)
       });
@@ -622,6 +961,7 @@ export class NewReceiptComponent implements OnInit {
     // pero el usuario SIEMPRE cambia de un recibo a otro.
     this.receiptForm.get('noUsuario')?.setValue('');
     this.usuarioSeleccionado = null;
+    this.cuotaAsignada = '';
     this.avisosPendientes = [];
     this.avisosSeleccionados = new Set();
     this.avisosGenerales = [];
@@ -636,6 +976,21 @@ export class NewReceiptComponent implements OnInit {
     this.cartasLigables = [];
     this.cartaConvenioId = null;
     this.limpiarAniosMarcados();
+    this.limpiarCapturaDelCobro();
+  }
+
+  // Deja en blanco lo propio del recibo que se acaba de guardar (monto, reparto,
+  // líneas, concepto y observaciones) para que el siguiente no arrastre nada.
+  // Folio, fecha, comité y tipo de pago se conservan.
+  private limpiarCapturaDelCobro(): void {
+    this.limpiarReparto();
+    this.conceptoAutomatico = '';
+    this.observacionesAutomaticas = '';
+    this.montoAplicadoArray.clear();
+    this.addMonto();
+    this.receiptForm.get('concepto')?.setValue('');
+    this.receiptForm.get('observaciones')?.setValue('');
+    this.receiptForm.get('montoRecibido')?.setValue(0);
   }
 
   onCancel(): void {
@@ -655,6 +1010,7 @@ export class NewReceiptComponent implements OnInit {
       .subscribe({
         next: (v: any) => {
           this.catalogData[property] = v.data[0].options;
+          this.aplicarDefaultsCatalogo(property);
         },
         error: (e) => console.error(e),
         complete: () => console.info(`Obtención de ${catalogType} completada`)

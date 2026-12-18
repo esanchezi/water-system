@@ -103,8 +103,12 @@
             <ng-container matColumnDef="actions">
                 <th mat-header-cell *matHeaderCellDef> Acciones</th>
                 <td mat-cell *matCellDef="let element">
-                    <button mat-icon-button color="accent" (click)="editarRecibo(element)" matTooltip="Editar">
+                    <button mat-icon-button color="accent" (click)="editarRecibo(element); $event.stopPropagation()" matTooltip="Editar">
                         <mat-icon aria-label="Editar">edit</mat-icon>
+                    </button>
+                    <button mat-icon-button color="primary" (click)="reimprimir(element); $event.stopPropagation()"
+                            matTooltip="Vista previa / reimprimir" *ngIf="!esCancelado(element)">
+                        <mat-icon aria-label="Reimprimir">print</mat-icon>
                     </button>
                 </td>
             </ng-container>

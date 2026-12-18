@@ -13,6 +13,7 @@ public class WaterUserDetailsDto {
     private Boolean habitaDomicilio;
     private Boolean tieneToma;
     private Boolean inmuebleRenta;
+    private Boolean inmuebleSinHabitar;
     private Integer cuotaId;
     private Integer frecuenciaPagoId;
     private Integer estatusPagoId;
@@ -45,6 +46,7 @@ public class WaterUserDetailsDto {
     private Integer giroNegocioId;
     private String giroNegocioNombre;
     private Boolean tieneLocal;
+    private Boolean localEnDomicilio;
     private Boolean localRentadoPorUsuario;
     private Integer tipoUsuarioId;
     private String tipoUsuarioNombre;

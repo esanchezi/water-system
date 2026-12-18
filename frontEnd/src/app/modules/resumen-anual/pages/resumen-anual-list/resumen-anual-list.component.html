@@ -102,6 +102,36 @@
             </div>
           </div>
 
+          <!-- Ingresos del año por concepto de cobro, mes por mes -->
+          <div class="tabla-ingresos" *ngIf="fila.ingresosPorConcepto?.length">
+            <h4>Ingresos por concepto (efectivo + Recibos Caja)</h4>
+            <div class="scroll-x">
+              <table class="tabla-detalle">
+                <thead>
+                  <tr>
+                    <th>Mes</th>
+                    <th class="right" *ngFor="let c of fila.conceptosIngreso">{{ c }}</th>
+                    <th class="right">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let m of fila.ingresosPorConcepto">
+                    <td>{{ m.mesNombre }}</td>
+                    <td class="right" *ngFor="let c of fila.conceptosIngreso">{{ m.montos[c] ? ('$' + (m.montos[c] | number:'1.2-2')) : '' }}</td>
+                    <td class="right"><strong>${{ m.total | number:'1.2-2' }}</strong></td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td><strong>Año</strong></td>
+                    <td class="right" *ngFor="let c of fila.conceptosIngreso"><strong>${{ totalConcepto(fila, c) | number:'1.2-2' }}</strong></td>
+                    <td class="right"><strong>${{ totalIngresos(fila) | number:'1.2-2' }}</strong></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+
         </mat-expansion-panel>
       </mat-accordion>
 
